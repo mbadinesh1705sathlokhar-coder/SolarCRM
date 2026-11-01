@@ -519,7 +519,7 @@ export class WarehouseExpensesComponent implements OnInit {
   }
 
   isAdmin(): boolean {
-    return this.authService.isAdmin() || this.authService.isPurchase();
+    return this.authService.isAdmin();
   }
 
   loadVendorsFromOffice(): void {

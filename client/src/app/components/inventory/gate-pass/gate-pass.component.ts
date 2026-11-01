@@ -493,8 +493,9 @@ export class GatePassComponent implements OnInit {
       const spec = b.specification || '';
       const autoName = this.formatBomMaterialName(grp, cat, spec);
       const plannedQty = parseFloat(b.plannedQty) || 1;
-      const dispQty = parseFloat(b.dispatchedQty) || 0;
-      const remainingQty = Math.max(1, plannedQty - dispQty);
+      const dispQty = parseFloat(b.dispatchedQty !== undefined ? b.dispatchedQty : b.warehouseUnitsDrawn) || 0;
+      const remainingQty = Math.max(0, plannedQty - dispQty);
+      const initialQty = remainingQty > 0 ? remainingQty : plannedQty;
       const r = Number(b.rate) || 0;
       return {
         dispatchDate: defaultDate,
@@ -505,10 +506,10 @@ export class GatePassComponent implements OnInit {
         categoryType: cat,
         specification: spec,
         unit: b.uom || (grp.toLowerCase() === 'cables' ? 'Meter' : 'Nos'),
-        quantity: remainingQty,
+        quantity: initialQty,
         rate: r,
         vendorName: this.vendorOptions[0] || '',
-        amount: Math.round(remainingQty * r * 100) / 100
+        amount: Math.round(initialQty * r * 100) / 100
       };
     });
     if (notify) {
@@ -530,7 +531,7 @@ export class GatePassComponent implements OnInit {
     }
     const masterGroups = this.bomGroupKeys.length > 0
       ? this.bomGroupKeys
-      : ['Cables', 'Panels', 'Inverters', 'Civil & Miscellaneous', 'Consumables', 'Earthing Protection', 'Module Mounting Structures', 'Tata SPG Package', 'Waree'];
+      : ['Cables', 'Panels', 'Inverters', 'Civil & Miscellaneous', 'Consumables', 'Earthing Protection', 'Module Mounting Structures', 'Tata SPG Package', 'Waree', 'Material Expenses'];
     return Array.from(new Set([...projGroups, ...masterGroups]));
   }
 

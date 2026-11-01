@@ -750,10 +750,10 @@
                           <i class="bi bi-check-circle-fill text-success"></i> ✓ Dispatched
                         </span>
                         <span *ngIf="getExpenseDispatchStatus(e) === 'part'" 
-                              class="badge d-inline-flex align-items-center gap-1 font-mono fw-bold text-success border border-success-subtle bg-white shadow-xs px-2 py-0.5" 
+                              class="badge d-inline-flex align-items-center gap-1 font-mono fw-semibold text-warning-emphasis border border-warning-subtle bg-warning-subtle shadow-xs px-2 py-0.5" 
                               style="font-size: 0.68rem;" 
                               [title]="getExpenseRemainingDetailed(e)">
-                          <i class="bi bi-check-circle-fill text-success"></i> ✓ Dispatched ({{ getExpenseRemainingShort(e) }})
+                          <i class="bi bi-hourglass-split text-warning"></i> {{ getExpenseRemainingShort(e) }}
                         </span>
                       </div>
                     </td>

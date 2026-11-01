@@ -261,6 +261,8 @@ export class ProjectService {
     footerImageBase64?: string;
     headerTextLines?: string[];
     defaultTermsTable?: { label: string; value: string }[];
+    isTermsOnly?: boolean;
+    uploadMode?: string;
   }): Observable<{ success: boolean; message: string; folderPath?: string; data: any }> {
     return this.http.post<{ success: boolean; message: string; folderPath?: string; data: any }>(`${this.ledgerUrl}/po-wo/letterhead`, payload);
   }

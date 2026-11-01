@@ -608,12 +608,23 @@ async function seedMasterListsIfEmpty() {
                     category: 'Inventory',
                     description: 'Hierarchical Material Groups & Types for BOM Cost Sheet allocation'
                 });
-                const matItems = ['Cables', 'Panels', 'Inverters', 'MC4 Connector', 'Lugs', 'Bucket', 'Structure', 'Earthing & Lightning', 'Fasteners & Hardware'];
+                const matItems = ['Cables', 'Panels', 'Inverters', 'MC4 Connector', 'Lugs', 'Bucket', 'Structure', 'Earthing & Lightning', 'Fasteners & Hardware', 'Material Expenses'];
                 await MasterListItem.bulkCreate(matItems.map((val, idx) => ({
                     listId: createdMat.id,
                     itemValue: val,
                     sortOrder: idx + 1
                 })));
+            }
+        } else {
+            const hasMatExp = await MasterListItem.findOne({
+                where: { listId: bomListExists.id, itemValue: 'Material Expenses' }
+            });
+            if (!hasMatExp) {
+                await MasterListItem.create({
+                    listId: bomListExists.id,
+                    itemValue: 'Material Expenses',
+                    sortOrder: 20
+                });
             }
         }
 

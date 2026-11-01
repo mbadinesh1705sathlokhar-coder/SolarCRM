@@ -327,8 +327,8 @@
                     <th style="min-width: 140px;">MATERIAL GROUP *</th>
                     <th style="min-width: 135px;">CATEGORY / TYPE</th>
                     <th style="min-width: 160px;">SPECIFICATION / RATING *</th>
-                    <th style="width: 85px;">QUANTITY *</th>
-                    <th style="width: 85px;">UNIT *</th>
+                    <th style="min-width: 95px; width: 95px;" class="text-center">QUANTITY *</th>
+                    <th style="min-width: 105px; width: 105px;">UNIT *</th>
                     <th style="width: 150px;">STATUS *</th>
                     <th style="width: 110px;" class="text-center">PO/WO</th>
                     <th style="width: 35px;"></th>
@@ -382,8 +382,9 @@
                     </td>
 
                     <!-- UNIT (Disabled) -->
-                    <td>
+                    <td style="min-width: 105px; width: 105px;">
                       <select class="form-select form-select-sm shadow-xs rounded-3 text-secondary bg-light" 
+                              style="min-width: 95px;"
                               [(ngModel)]="m.unit" 
                               [disabled]="true"
                               [name]="'mat_unit_' + i">
@@ -434,12 +435,11 @@
         <div class="modal-footer bg-white border-top py-2 px-4 d-flex justify-content-between align-items-center">
           <button type="button" class="btn btn-sm btn-outline-secondary px-3" (click)="closeModal()">Cancel</button>
           <div class="d-flex align-items-center gap-2">
-            <span *ngIf="indentForm.clientName && !isClientBomUpdated()" class="text-danger small fw-semibold">
-              <i class="bi bi-lock-fill"></i> Update BOM in Project Master to enable save
+            <span *ngIf="indentForm.clientName && !isClientBomUpdated()" class="text-warning small fw-semibold">
+              <i class="bi bi-info-circle"></i> BOM not yet configured in Project Master
             </span>
             <button type="submit" *ngIf="isEditMode ? canEdit() : canAdd()" 
                     class="btn btn-sm btn-success px-4 fw-bold shadow-sm" 
-                    [disabled]="indentForm.clientName && !isClientBomUpdated()"
                     style="background-color: #0f766e; border-color: #0f766e;">
               <i class="bi bi-check2-circle me-1"></i> {{ isEditMode ? 'Update Indent' : 'Save Indent' }}
             </button>

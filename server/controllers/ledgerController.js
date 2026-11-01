@@ -296,8 +296,10 @@ async function syncProjectExpenses(siteId) {
                         if (matched) {
                             matched.allocatedExpenseAmount = (matched.allocatedExpenseAmount || 0) + amt;
                             if (pt.toLowerCase().includes('gatepass') || pt.toLowerCase().includes('warehouse')) {
-                                matched.isDispatched = true;
                                 matched.expenseSource = 'Warehouse';
+                                const plan = parseFloat(matched.plannedQty) || 0;
+                                const disp = parseFloat(matched.dispatchedQty !== undefined ? matched.dispatchedQty : matched.warehouseUnitsDrawn) || 0;
+                                matched.isDispatched = plan > 0 ? (disp >= plan) : (matched.isDispatched || false);
                             } else if (pt.toUpperCase().includes('PO') || pt.toUpperCase().includes('WO')) {
                                 matched.expenseSource = pt;
                             }
@@ -315,6 +317,102 @@ async function syncProjectExpenses(siteId) {
         return project;
     }
     return null;
+}
+
+async function deductDistributedWarehouseStock(poWoDoc, cleanSiteId, finalPaymentThrough, finalRef, cleanInv, purpose, remarks, amount, finalClientName) {
+    if (!cleanSiteId || cleanSiteId === 'WAREHOUSE') return;
+    const isWhSource = finalPaymentThrough === 'Warehouse' || 
+                       (finalRef && (finalRef.toUpperCase().includes('SWH') || finalRef.toUpperCase().includes('PO'))) || 
+                       (cleanInv && (cleanInv.toUpperCase().includes('SWH') || cleanInv.toUpperCase().includes('PO')));
+    if (!isWhSource) return;
+
+    try {
+        const { deductWarehouseStock, findMatchingWarehouseMaterial } = require('./inventoryController');
+        const searchTerms = [finalRef, cleanInv].filter(Boolean);
+        const whPoConditions = [];
+        for (const t of searchTerms) {
+            whPoConditions.push({ referenceNo: t });
+            whPoConditions.push({ referenceNo: { [Op.like]: `%${t}%` } });
+            whPoConditions.push({ invoiceNo: t });
+        }
+
+        let whPo = null;
+        if (whPoConditions.length > 0) {
+            whPo = await SiteExpenseLedger.findOne({
+                where: {
+                    [Op.or]: [
+                        { siteId: 'WAREHOUSE' },
+                        { siteId: { [Op.like]: '%WAREHOUSE%' } }
+                    ],
+                    [Op.and]: [{ [Op.or]: whPoConditions }]
+                }
+            });
+        }
+
+        if (whPo || finalPaymentThrough === 'Warehouse') {
+            let itemsToDeduct = [];
+            if (poWoDoc && Array.isArray(poWoDoc.items) && poWoDoc.items.length > 0) {
+                itemsToDeduct = poWoDoc.items.map(it => ({
+                    materialName: it.description || it.materialGroup || purpose || 'Material',
+                    materialGroup: it.materialGroup || null,
+                    specification: it.specification || null,
+                    quantity: parseFloat(it.qty) || 0,
+                    unit: it.unit || 'Nos'
+                }));
+            } else {
+                let parsedQty = 0;
+                const matchQty = (remarks || '').match(/(\d+(?:\.\d+)?)\s*(?:nos|panels|meters|sets|units|pcs)?/i);
+                if (matchQty) {
+                    parsedQty = parseFloat(matchQty[1]) || 0;
+                }
+                if (parsedQty <= 0) {
+                    const prj = await ProjectMaster.findOne({ where: { siteId: cleanSiteId } });
+                    if (prj && prj.bomItems) {
+                        try {
+                            const bItems = typeof prj.bomItems === 'string' ? JSON.parse(prj.bomItems) : prj.bomItems;
+                            const matchedB = bItems.find(b => (b.materialGroup || '').toLowerCase() === (purpose || '').toLowerCase() || (purpose || '').toLowerCase().includes((b.specification || '').toLowerCase()));
+                            if (matchedB) {
+                                const r = parseFloat(matchedB.unitRate || matchedB.rate) || 0;
+                                if (r > 0 && parseFloat(amount) > 0) {
+                                    parsedQty = Math.round(parseFloat(amount) / r);
+                                } else {
+                                    parsedQty = parseFloat(matchedB.plannedQty) || 1;
+                                }
+                            }
+                        } catch(e) {}
+                    }
+                }
+                if (parsedQty <= 0) parsedQty = 1;
+
+                itemsToDeduct = [{
+                    materialName: purpose || 'Material',
+                    materialGroup: purpose || null,
+                    specification: remarks || null,
+                    quantity: parsedQty,
+                    unit: 'Nos'
+                }];
+            }
+
+            if (typeof deductWarehouseStock === 'function' && itemsToDeduct.length > 0) {
+                await deductWarehouseStock(itemsToDeduct);
+            }
+
+            if (whPo) {
+                const totalDeducted = itemsToDeduct.reduce((s, x) => s + (parseFloat(x.quantity) || 0), 0);
+                const whMat = await findMatchingWarehouseMaterial(itemsToDeduct[0]);
+                const leftStock = whMat ? parseFloat(whMat.inStock) || 0 : 0;
+                const whNote = `[Distributed ${totalDeducted} to ${finalClientName || cleanSiteId} (${cleanSiteId}) | ${leftStock} remaining in Warehouse from PO ${whPo.referenceNo}]`;
+                let curRem = whPo.remarks || '';
+                if (!curRem.includes(`(${cleanSiteId})`)) {
+                    await whPo.update({
+                        remarks: curRem ? `${curRem} ${whNote}` : whNote
+                    });
+                }
+            }
+        }
+    } catch (distErr) {
+        console.warn('Error deducting distributed warehouse stock:', distErr.message);
+    }
 }
 
 // --- PAYMENTS CONTROLLER ---
@@ -1108,18 +1206,16 @@ function extractDocxContent(buffer) {
     let docPages = [];
     if (entries['word/document.xml']) {
         const rawPages = extractParagraphsFromXml(entries['word/document.xml'].toString('utf8'));
-        if (rawPages.length === 1) {
-            // If Word didn't insert explicit <w:br w:type="page"/>, chunk long terms into ~35-line pages
-            const allLines = rawPages[0].split('\n').filter(Boolean);
+        // Ensure every page is chunked to <= 35 lines so it fits cleanly inside letterhead box
+        for (const rawPage of rawPages) {
+            const allLines = rawPage.split('\n').map(l => l.trim()).filter(Boolean);
             if (allLines.length > 35) {
                 for (let i = 0; i < allLines.length; i += 35) {
                     docPages.push(allLines.slice(i, i + 35).join('\n'));
                 }
             } else if (allLines.length > 0) {
-                docPages = [allLines.join('\n')];
+                docPages.push(allLines.join('\n'));
             }
-        } else {
-            docPages = rawPages;
         }
     }
 
@@ -1305,7 +1401,8 @@ exports.createExpense = async (req, res) => {
             }
         }
 
-        // Sync with Vendor Ledger
+        // Deduct distributed items from Warehouse stock if mapped to Warehouse PO or payment mode
+        await deductDistributedWarehouseStock(poWoDoc, cleanSiteId, finalPaymentThrough, finalRef, cleanInv, purpose, remarks, amount, finalClientName);
         await syncExpenseWithVendorLedger(newExpense);
 
         // Sync with Project Master
@@ -1430,6 +1527,8 @@ exports.updateExpense = async (req, res) => {
             }
         }
 
+        // Deduct distributed items from Warehouse stock if mapped to Warehouse PO or payment mode
+        await deductDistributedWarehouseStock(poWoDoc, cleanSiteId, finalPaymentThrough, finalRef, cleanInv, purpose, remarks, amount, finalClientName);
         await syncExpenseWithVendorLedger(expense);
 
         const updatedProject = await syncProjectExpenses(cleanSiteId);
@@ -1589,7 +1688,7 @@ exports.getNextPoWoNumber = async (req, res) => {
 
 exports.uploadPoWoLetterhead = async (req, res) => {
     try {
-        const { type, fileName, fileBase64, termsPages, headerImageBase64, footerImageBase64, headerTextLines, defaultTermsTable } = req.body;
+        const { type, fileName, fileBase64, isTermsOnly, uploadMode, termsPages, headerImageBase64, footerImageBase64, headerTextLines, defaultTermsTable } = req.body;
         const targetKey = String(type || 'PO').toUpperCase().includes('W') ? 'wo' : 'po';
         const cfg = readPoWoConfig();
 
@@ -1606,22 +1705,33 @@ exports.uploadPoWoLetterhead = async (req, res) => {
             cfg[targetKey].fileName = fileName || savedFileName;
             cfg[targetKey].uploadedAt = new Date().toISOString();
 
+            const isTermsDoc = isTermsOnly || uploadMode === 'terms';
+
             if (ext === '.docx') {
                 const extracted = extractDocxContent(buf);
-                if (extracted.headerImageBase64) {
+                if (extracted.headerImageBase64 && !isTermsDoc) {
                     cfg[targetKey].headerImageBase64 = extracted.headerImageBase64;
                 }
-                if (extracted.footerImageBase64) {
+                if (extracted.footerImageBase64 && !isTermsDoc) {
                     cfg[targetKey].footerImageBase64 = extracted.footerImageBase64;
                 }
-                if (extracted.headerTextLines && extracted.headerTextLines.length > 0) {
+                if (extracted.headerTextLines && extracted.headerTextLines.length > 0 && !isTermsDoc) {
                     cfg[targetKey].headerTextLines = extracted.headerTextLines;
                 }
                 if (extracted.docPages && extracted.docPages.length > 0) {
-                    // If the .docx has Page 1 as PO cover and Page 2+ as Terms & Conditions, or all pages as Terms & Conditions
-                    const pagesToUse = extracted.docPages.length > 1 ? extracted.docPages.slice(1) : extracted.docPages;
+                    // If specifically uploading Terms document, use all pages.
+                    // Otherwise if letterhead has Page 1 cover and Page 2+ terms, slice(1)
+                    const pagesToUse = isTermsDoc ? extracted.docPages : (extracted.docPages.length > 1 ? extracted.docPages.slice(1) : extracted.docPages);
                     cfg[targetKey].termsPages = pagesToUse;
                 }
+            } else if (ext === '.txt') {
+                const text = buf.toString('utf8');
+                const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+                const pages = [];
+                for (let i = 0; i < lines.length; i += 35) {
+                    pages.push(lines.slice(i, i + 35).join('\n'));
+                }
+                cfg[targetKey].termsPages = pages.length > 0 ? pages : [text];
             } else if (ext === '.png' || ext === '.jpg' || ext === '.jpeg') {
                 const mime = ext === '.png' ? 'image/png' : 'image/jpeg';
                 cfg[targetKey].headerImageBase64 = `data:${mime};base64,${cleanBase64}`;

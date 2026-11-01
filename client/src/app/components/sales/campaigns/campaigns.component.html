@@ -76,7 +76,7 @@
         </div>
         <div class="d-flex align-items-center gap-2">
           <span class="small text-muted me-2">Showing <strong>{{ filteredCampaigns.length }}</strong> campaigns</span>
-          <button class="btn btn-sm btn-outline-success fw-semibold shadow-sm px-3 py-1.5 d-flex align-items-center gap-1.5"
+          <button *ngIf="isAdmin()" class="btn btn-sm btn-outline-success fw-semibold shadow-sm px-3 py-1.5 d-flex align-items-center gap-1.5"
                   (click)="triggerExcelImport()" title="Upload Excel spreadsheet">
             <i class="bi bi-file-earmark-arrow-up-fill text-success"></i> Upload
           </button>
