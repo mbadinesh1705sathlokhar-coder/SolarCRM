@@ -12,6 +12,8 @@ const {
     updateWarehouseMaterial,
     deleteWarehouseMaterial,
     deleteAllWarehouseMaterials,
+    returnWarehouseMaterial,
+    getAllWarehouseReturns,
     getAllGatePasses,
     createGatePass,
     updateGatePass,
@@ -45,6 +47,9 @@ router.delete('/warehouse/all', deleteAllWarehouseMaterials);
 router.post('/warehouse', createWarehouseMaterial);
 router.put('/warehouse/:id', updateWarehouseMaterial);
 router.delete('/warehouse/:id', deleteWarehouseMaterial);
+router.post('/warehouse/return', returnWarehouseMaterial);
+router.post('/warehouse-return', returnWarehouseMaterial);
+router.get('/warehouse/returns', getAllWarehouseReturns);
 
 // 3. Gate Pass Routes
 router.get('/client-pos', getClientPos);

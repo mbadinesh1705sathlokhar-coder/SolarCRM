@@ -1,5 +1,11 @@
 :host {
   display: block;
+  position: sticky;
+  top: 56px;
+  height: calc(100vh - 56px);
+  z-index: 990;
+  align-self: flex-start;
+  flex-shrink: 0;
 }
 
 .crm-sidebar {
@@ -7,10 +13,26 @@
   min-width: 215px;
   background-color: #ffffff;
   border-right: 1px solid #eef2f6;
-  min-height: calc(100vh - 56px);
+  height: 100%;
+  max-height: calc(100vh - 56px);
+  overflow-y: auto;
+  overflow-x: hidden;
   padding: 0.75rem 0.5rem;
   display: flex;
   flex-direction: column;
+}
+
+.crm-sidebar::-webkit-scrollbar {
+  width: 4px;
+}
+
+.crm-sidebar::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
+}
+
+.crm-sidebar::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
 }
 
 /* Home Nav Pill */

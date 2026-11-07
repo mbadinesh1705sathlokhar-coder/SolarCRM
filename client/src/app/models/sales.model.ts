@@ -51,6 +51,7 @@ export interface SalesLead {
   siteCategory?: string;
   saleType?: string;
   clientType?: string;
+  source?: 'Campaigns' | 'OTHERS' | string;
   createdAt?: string;
   updatedAt?: string;
 }

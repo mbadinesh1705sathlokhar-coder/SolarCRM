@@ -4,6 +4,8 @@ const ledgerController = require('../controllers/ledgerController');
 
 // Client Payments routes
 router.get('/payments', ledgerController.getAllPayments);
+router.post('/payments/bulk-upload', ledgerController.bulkUploadPayments);
+router.post('/payments/sync-all-sites', ledgerController.syncAllPaymentSites);
 router.post('/payments', ledgerController.createPayment);
 router.put('/payments/:id', ledgerController.updatePayment);
 router.delete('/payments/site/:siteId', ledgerController.deletePaymentsBySiteId);

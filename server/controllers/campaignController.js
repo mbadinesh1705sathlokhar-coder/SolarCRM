@@ -8,6 +8,15 @@ async function transferToSalesLead(campaignLead) {
 
         const trimmedName = campaignLead.leadName.trim();
 
+        // Look up parent campaign to synchronize saleType with campaignName (e.g. 'Chennai Expo')
+        let campaignName = '';
+        if (campaignLead.campaignId) {
+            const parentCampaign = await Campaign.findByPk(campaignLead.campaignId);
+            if (parentCampaign && parentCampaign.campaignName) {
+                campaignName = parentCampaign.campaignName.trim();
+            }
+        }
+
         // Check if lead already exists in sales_leads by name
         const existing = await SalesLead.findOne({
             where: { leadName: trimmedName }
@@ -20,7 +29,9 @@ async function transferToSalesLead(campaignLead) {
                 leadEmail: campaignLead.leadEmail ? campaignLead.leadEmail.trim() : existing.leadEmail,
                 leadLocation: campaignLead.leadLocation ? campaignLead.leadLocation.trim() : existing.leadLocation,
                 leadHandler: campaignLead.leadHandler || existing.leadHandler,
-                leadRemarks: campaignLead.leadRemarks ? campaignLead.leadRemarks.trim() : existing.leadRemarks
+                leadRemarks: campaignLead.leadRemarks ? campaignLead.leadRemarks.trim() : existing.leadRemarks,
+                source: 'Campaigns',
+                saleType: (existing.saleType && !existing.saleType.toLowerCase().includes('expo')) ? existing.saleType : 'B2C'
             });
             return { transferred: true, lead: existing, wasExisting: true };
         }
@@ -43,7 +54,9 @@ async function transferToSalesLead(campaignLead) {
             leadLocation: campaignLead.leadLocation ? campaignLead.leadLocation.trim() : '',
             leadStatus: 'New', // Per requirement: "making the status to new"
             leadHandler: campaignLead.leadHandler || 'Renuka', // Per requirement: "and the Lead Handler as it is"
-            leadRemarks: campaignLead.leadRemarks ? campaignLead.leadRemarks.trim() : ''
+            leadRemarks: campaignLead.leadRemarks ? campaignLead.leadRemarks.trim() : '',
+            source: 'Campaigns',
+            saleType: 'B2C'
         });
 
         return { transferred: true, lead: createdSalesLead, wasExisting: false };

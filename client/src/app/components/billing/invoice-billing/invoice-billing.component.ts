@@ -9,6 +9,7 @@ import { AuthService } from '../../../services/auth.service';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
+import { SATHLOKHAR_HEADER_BASE64, SATHLOKHAR_FOOTER_BASE64 } from '../../shared/po-wo-letterhead-modal/sathlokhar-letterhead-defaults';
 
 export interface TaxInvoiceLineItem {
   slNo: number;
@@ -221,6 +222,7 @@ export interface InvoiceBillingRecord {
                 <th style="width: 150px;">Invoice No</th>
                 <th style="width: 140px;" class="text-end">Invoice Value</th>
                 <th style="width: 200px;">Client Name</th>
+                <th style="width: 130px;" class="text-center">Client Type</th>
                 <th style="width: 135px;" class="text-center">Invoice Type</th>
                 <th>Bill to</th>
                 <th style="width: 65px;" class="text-center">Action</th>
@@ -275,6 +277,15 @@ export interface InvoiceBillingRecord {
                      title="Click Client Name to edit invoice details">
                     {{ rec.clientName }}
                   </a>
+                </td>
+
+                <!-- Client Type (fetched from Awarded Sites / Project Master) -->
+                <td class="text-center">
+                  <span class="badge rounded-pill px-2.5 py-1 fw-semibold font-mono border"
+                        [ngClass]="getClientType(rec) === 'Company' || getClientType(rec) === 'Institutional' ? 'bg-primary-subtle text-primary border-primary-subtle' : 'bg-light text-dark'"
+                        style="font-size: 0.73rem;">
+                    {{ getClientType(rec) }}
+                  </span>
                 </td>
 
                 <!-- 6. Invoice Type [Material Supply, I&C Work] -->
@@ -639,19 +650,22 @@ export interface InvoiceBillingRecord {
                               </div>
                             </td>
                             <td>
-                              <!-- BOM Dropdown from Add List -->
-                              <select class="form-select form-select-sm fw-semibold"
-                                      style="font-size: 0.8rem;"
-                                      [(ngModel)]="item.productName"
-                                      (change)="onBomMaterialSelect(item)">
-                                <option value="">-- Select Product / Service (BOM) --</option>
-                                <option *ngIf="item.productName && !isProductInOptions(item.productName)" [value]="item.productName">
-                                  {{ item.productName }}
-                                </option>
-                                <option *ngFor="let opt of bomProductOptions" [value]="opt.label">
-                                  {{ opt.label }}
-                                </option>
-                              </select>
+                              <!-- Editable Name of Product / Service with BOM Autocomplete -->
+                              <div class="position-relative">
+                                <input type="text"
+                                       class="form-control form-control-sm fw-semibold shadow-xs"
+                                       style="font-size: 0.82rem;"
+                                       [(ngModel)]="item.productName"
+                                       (input)="onBomMaterialSelect(item)"
+                                       (change)="onBomMaterialSelect(item)"
+                                       [attr.list]="'bomProductOptionsList_' + idx"
+                                       placeholder="Type or select Product / Service...">
+                                <datalist [id]="'bomProductOptionsList_' + idx">
+                                  <option *ngFor="let opt of bomProductOptions" [value]="opt.label">
+                                    {{ opt.label }} (HSN: {{ opt.hsnSac }})
+                                  </option>
+                                </datalist>
+                              </div>
                             </td>
                             <td>
                               <input type="text"
@@ -874,6 +888,11 @@ export interface InvoiceBillingRecord {
             <!-- Editable A4 Tax Invoice Sheet -->
             <div class="modal-body p-3 p-md-4 bg-secondary-subtle" style="max-height: 80vh; overflow-y: auto;">
               <div class="tax-invoice-sheet bg-white mx-auto shadow p-3 p-md-4" style="max-width: 1080px; border: 2px solid #1e293b; font-family: Arial, Helvetica, sans-serif; color: #000;">
+
+                <!-- SATHLOKHAR LETTERHEAD HEADER BANNER -->
+                <div class="letterhead-header-banner w-100 mb-3 text-center">
+                  <img [src]="letterheadHeaderImg" alt="Sathlokhar Letterhead Header" class="w-100 d-block" style="max-height: 110px; object-fit: contain;">
+                </div>
 
                 <!-- TAX INVOICE TITLE HEADER -->
                 <div class="text-center py-1.5" style="border: 1.5px solid #000; border-bottom: none; background: #f8fafc;">
@@ -1142,18 +1161,21 @@ export interface InvoiceBillingRecord {
                           </div>
                         </td>
                         <td style="border-color: #000;">
-                          <select class="form-select form-select-sm py-1 fw-semibold"
-                                  style="font-size: 0.74rem;"
-                                  [(ngModel)]="item.productName"
-                                  (change)="onBomMaterialSelect(item)">
-                            <option value="">-- Select BOM Material / Service --</option>
-                            <option *ngIf="item.productName && !isProductInOptions(item.productName)" [value]="item.productName">
-                              {{ item.productName }}
-                            </option>
-                            <option *ngFor="let opt of bomProductOptions" [value]="opt.label">
-                              {{ opt.label }}
-                            </option>
-                          </select>
+                          <div class="position-relative">
+                            <input type="text"
+                                   class="inv-inline-input fw-semibold"
+                                   style="font-size: 0.76rem;"
+                                   [(ngModel)]="item.productName"
+                                   (input)="onBomMaterialSelect(item)"
+                                   (change)="onBomMaterialSelect(item)"
+                                   [attr.list]="'bomProductOptionsList2_' + idx"
+                                   placeholder="Enter product or service name...">
+                            <datalist [id]="'bomProductOptionsList2_' + idx">
+                              <option *ngFor="let opt of bomProductOptions" [value]="opt.label">
+                                {{ opt.label }}
+                              </option>
+                            </datalist>
+                          </div>
                         </td>
                         <td style="border-color: #000;">
                           <input type="text" class="inv-inline-input text-center font-mono" [(ngModel)]="item.hsnSac">
@@ -1348,6 +1370,11 @@ export interface InvoiceBillingRecord {
                   </div>
                 </div>
 
+                <!-- SATHLOKHAR LETTERHEAD FOOTER BANNER -->
+                <div class="letterhead-footer-banner w-100 mt-3 text-center">
+                  <img [src]="letterheadFooterImg" alt="Sathlokhar Letterhead Footer" class="w-100 d-block" style="max-height: 90px; object-fit: contain;">
+                </div>
+
               </div>
             </div>
 
@@ -1397,6 +1424,8 @@ export interface InvoiceBillingRecord {
   `]
 })
 export class InvoiceBillingComponent implements OnInit {
+  letterheadHeaderImg = SATHLOKHAR_HEADER_BASE64;
+  letterheadFooterImg = SATHLOKHAR_FOOTER_BASE64;
   private http = inject(HttpClient);
   private projectService = inject(ProjectService);
   private masterListService = inject(MasterListService);
@@ -1631,6 +1660,15 @@ export class InvoiceBillingComponent implements OnInit {
     if (!name) return false;
     const clean = name.toLowerCase().trim();
     return this.bomProductOptions.some(o => o.label.toLowerCase().trim() === clean);
+  }
+
+  getClientType(rec: InvoiceBillingRecord): string {
+    const spId = this.getResolvedSpId(rec);
+    let matched = this.projects.find(p => p.siteId === spId);
+    if (!matched && rec.clientName) {
+      matched = this.findProjectByClient(rec.clientName);
+    }
+    return matched?.clientType || 'Individual';
   }
 
   getResolvedSpId(rec: InvoiceBillingRecord): string {
@@ -2255,16 +2293,32 @@ export class InvoiceBillingComponent implements OnInit {
     const contentW = 190;
     const margin = (pageW - contentW) / 2; // Horizontally centered (10mm left & right)
 
-    // Vertically center the entire Tax Invoice block on the A4 letterhead page
-    const itemCount = Math.max(1, (d.items || []).length);
-    const estimatedBoxHeight = 156 + itemCount * 8;
-    const startY = Math.max(36, Math.min(62, Math.round((pageH - estimatedBoxHeight) / 2)));
+    const headerH = 35; // Letterhead Header Banner Height
+    const footerH = 28; // Letterhead Footer Banner Height
+    const footerTopY = pageH - footerH;
+
+    const addLetterheadHeaderAndFooter = (pageNum: number) => {
+      try {
+        pdf.addImage(SATHLOKHAR_HEADER_BASE64, 'PNG', 0, 0, pageW, headerH);
+      } catch (e) {
+        console.warn('Error adding letterhead header to invoice PDF:', e);
+      }
+      try {
+        pdf.addImage(SATHLOKHAR_FOOTER_BASE64, 'PNG', 0, footerTopY, pageW, footerH);
+      } catch (e) {
+        console.warn('Error adding letterhead footer to invoice PDF:', e);
+      }
+    };
+
+    addLetterheadHeaderAndFooter(1);
+
+    const startY = headerH + 2; // Starts cleanly right below the letterhead header banner (37mm)
     let y = startY;
 
     pdf.setDrawColor(0, 0, 0);
     pdf.setLineWidth(0.35);
 
-    // TAX INVOICE Title Box (No company text banner above — printed on physical letterhead paper)
+    // TAX INVOICE Title Box
     pdf.rect(margin, y, contentW, 11);
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(11);
@@ -2277,7 +2331,8 @@ export class InvoiceBillingComponent implements OnInit {
     // Top Metadata Table (Exact 190mm: 38 + 57 + 38 + 57 = 190)
     autoTable(pdf, {
       startY: y,
-      margin: { left: margin, right: margin },
+      margin: { top: headerH + 2, bottom: footerH + 2, left: margin, right: margin },
+      didDrawPage: () => addLetterheadHeaderAndFooter(pdf.getNumberOfPages()),
       tableWidth: contentW,
       theme: 'grid',
       styles: { fontSize: 7.5, cellPadding: 1.5, textColor: [0, 0, 0], lineColor: [0, 0, 0], lineWidth: 0.25 },
@@ -2299,7 +2354,8 @@ export class InvoiceBillingComponent implements OnInit {
     // Registered Office & Despatch From + Receiver & Consignee (Exact 190mm: 95 + 95 = 190)
     autoTable(pdf, {
       startY: y,
-      margin: { left: margin, right: margin },
+      margin: { top: headerH + 2, bottom: footerH + 2, left: margin, right: margin },
+      didDrawPage: () => addLetterheadHeaderAndFooter(pdf.getNumberOfPages()),
       tableWidth: contentW,
       theme: 'grid',
       styles: { fontSize: 7.5, cellPadding: 1.5, textColor: [0, 0, 0], lineColor: [0, 0, 0], lineWidth: 0.25 },
@@ -2364,7 +2420,8 @@ export class InvoiceBillingComponent implements OnInit {
 
     autoTable(pdf, {
       startY: y,
-      margin: { left: margin, right: margin },
+      margin: { top: headerH + 2, bottom: footerH + 2, left: margin, right: margin },
+      didDrawPage: () => addLetterheadHeaderAndFooter(pdf.getNumberOfPages()),
       tableWidth: contentW,
       theme: 'grid',
       styles: { fontSize: 7.0, cellPadding: 1.3, textColor: [0, 0, 0], lineColor: [0, 0, 0], lineWidth: 0.25, valign: 'middle' },
@@ -2417,7 +2474,8 @@ export class InvoiceBillingComponent implements OnInit {
     const roundOffStr = d.roundOff >= 0 ? d.roundOff.toFixed(2) : `(${Math.abs(d.roundOff).toFixed(2)})`;
     autoTable(pdf, {
       startY: y,
-      margin: { left: margin, right: margin },
+      margin: { top: headerH + 2, bottom: footerH + 2, left: margin, right: margin },
+      didDrawPage: () => addLetterheadHeaderAndFooter(pdf.getNumberOfPages()),
       tableWidth: contentW,
       theme: 'grid',
       styles: { fontSize: 7.3, cellPadding: 1.5, textColor: [0, 0, 0], lineColor: [0, 0, 0], lineWidth: 0.25 },

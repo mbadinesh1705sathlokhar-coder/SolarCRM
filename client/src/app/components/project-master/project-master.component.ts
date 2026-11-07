@@ -13,6 +13,7 @@ import { RouterModule, Router } from '@angular/router';
 import { MasterListService } from '../../services/master-list.service';
 import { AuthService } from '../../services/auth.service';
 import { OfficeService } from '../../services/office.service';
+import { CampaignService } from '../../services/campaign.service';
 
 export interface BomGroupTheme {
   bg: string;
@@ -57,6 +58,7 @@ export class ProjectMasterComponent implements OnInit, OnDestroy, AfterViewInit 
   private masterListService = inject(MasterListService);
   public authService = inject(AuthService);
   private officeService = inject(OfficeService);
+  private campaignService = inject(CampaignService);
   private cdr = inject(ChangeDetectorRef);
   private router = inject(Router);
 
@@ -221,6 +223,7 @@ export class ProjectMasterComponent implements OnInit, OnDestroy, AfterViewInit 
             };
           this.masterSiteTypes = findItems('Site_Type', this.masterSiteTypes);
           this.saleTypeOptions = findItems('Sale_Type', this.saleTypeOptions);
+          this.loadCampaignSaleTypes();
           this.masterClientTypes = findItems('Client_Type', this.masterClientTypes);
           this.masterSystemTypes = findItems('Sys_Type', this.masterSystemTypes);
           this.siteStageOptions = findItems('Site Stage', this.siteStageOptions);
@@ -306,6 +309,30 @@ export class ProjectMasterComponent implements OnInit, OnDestroy, AfterViewInit 
           this.cdr.markForCheck();
         }
       }
+    });
+  }
+
+  loadCampaignSaleTypes(): void {
+    this.campaignService.getCampaigns().subscribe({
+      next: (res) => {
+        if (res.success && res.data) {
+          const cNames = res.data.map(c => c.campaignName?.trim()).filter(Boolean);
+          for (const name of cNames) {
+            if (!this.saleTypeOptions.includes(name)) {
+              this.saleTypeOptions.push(name);
+            }
+          }
+          if (this.projects) {
+            for (const p of this.projects) {
+              if (p.saleType && !this.saleTypeOptions.includes(p.saleType)) {
+                this.saleTypeOptions.push(p.saleType);
+              }
+            }
+          }
+          this.cdr.markForCheck();
+        }
+      },
+      error: () => {}
     });
   }
 
@@ -1399,6 +1426,11 @@ export class ProjectMasterComponent implements OnInit, OnDestroy, AfterViewInit 
             systemType: this.normalizeSystemType(p.systemType),
             siteCategory: this.normalizeSiteCategory(p.siteCategory)
           }));
+        for (const p of this.projects) {
+          if (p.saleType && !this.saleTypeOptions.includes(p.saleType)) {
+            this.saleTypeOptions.push(p.saleType);
+          }
+        }
         this.initFilterOptions(this.projects);
         this.applyFilters();
         this.loading = false;

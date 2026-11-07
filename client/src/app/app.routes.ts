@@ -19,6 +19,8 @@ import { GatePassComponent } from './components/inventory/gate-pass/gate-pass.co
 import { InwardComponent } from './components/inventory/inward/inward.component';
 import { CartComponent } from './components/inventory/cart/cart.component';
 import { InvoiceBillingComponent } from './components/billing/invoice-billing/invoice-billing.component';
+import { VendorPaymentComponent } from './components/billing/vendor-payment/vendor-payment.component';
+import { CostComparisonComponent } from './components/billing/cost-comparison/cost-comparison.component';
 import { LoginComponent } from './components/login/login.component';
 import { authGuard } from './guards/auth.guard';
 import { moduleGuard } from './guards/module.guard';
@@ -42,6 +44,12 @@ export const routes: Routes = [
   { path: 'billing', redirectTo: 'billing/invoice-billing', pathMatch: 'full' },
   { path: 'billing/invoice-billing', component: InvoiceBillingComponent, canActivate: [authGuard] },
   { path: 'invoice-billing', redirectTo: 'billing/invoice-billing', pathMatch: 'full' },
+  { path: 'billing/vendor-payment', component: VendorPaymentComponent, canActivate: [authGuard] },
+  { path: 'vendor-payment', redirectTo: 'billing/vendor-payment', pathMatch: 'full' },
+  { path: 'billing/cost-comparision', component: CostComparisonComponent, canActivate: [authGuard] },
+  { path: 'billing/cost-comparison', component: CostComparisonComponent, canActivate: [authGuard] },
+  { path: 'cost-comparision', redirectTo: 'billing/cost-comparision', pathMatch: 'full' },
+  { path: 'cost-comparison', redirectTo: 'billing/cost-comparision', pathMatch: 'full' },
   // Activity routes (new canonical paths)
   { path: 'activity', redirectTo: 'activity/meetings', pathMatch: 'full' },
   { path: 'activity/meetings', component: ContactsComponent, canActivate: [authGuard, moduleGuard('activity')] },

@@ -1,4 +1,4 @@
-const { Indent, IndentMaterial, WarehouseMaterial, GatePass, GatePassItem, Inward, InwardItem, CartItem } = require('../models/Inventory');
+const { Indent, IndentMaterial, WarehouseMaterial, GatePass, GatePassItem, Inward, InwardItem, CartItem, InventoryReturn } = require('../models/Inventory');
 const { SiteExpenseLedger } = require('../models/SiteExpenseLedger');
 const { ProjectMaster } = require('../models/ProjectMaster');
 const { OfficeVendor } = require('../models/OfficeVendor');
@@ -329,6 +329,289 @@ async function deleteWarehouseMaterial(req, res) {
         res.status(500).json({ success: false, message: 'Failed to delete warehouse material' });
     }
 }
+
+// ==========================================
+// 2.1 WAREHOUSE MATERIAL RETURN TO STOCK
+// ==========================================
+async function returnWarehouseMaterial(req, res) {
+    try {
+        const {
+            warehouseMaterialId,
+            materialName,
+            materialGroup,
+            categoryType,
+            specification,
+            clientName,
+            siteId,
+            poNo,
+            unit,
+            quantity,
+            returnDate,
+            remarks
+        } = req.body;
+
+        const returnQty = parseFloat(quantity) || 0;
+        if (returnQty <= 0) {
+            return res.status(400).json({ success: false, message: 'Return quantity must be greater than zero.' });
+        }
+
+        if (!clientName && !siteId) {
+            return res.status(400).json({ success: false, message: 'Client name or SP No. is required.' });
+        }
+
+        const effectiveDate = returnDate || new Date().toISOString().substring(0, 10);
+        const effectiveUnit = (unit || 'Nos').trim();
+        const effectiveName = (materialName || specification || 'Material').trim();
+
+        // 1. Update / Add Warehouse Material Stock
+        let mat = null;
+        if (warehouseMaterialId) {
+            mat = await WarehouseMaterial.findByPk(warehouseMaterialId);
+        }
+        if (!mat) {
+            mat = await findMatchingWarehouseMaterial({
+                materialName: effectiveName,
+                materialGroup: materialGroup || null,
+                categoryType: categoryType || null,
+                specification: specification || null,
+                unit: effectiveUnit
+            });
+        }
+
+        let updatedStock = returnQty;
+        if (mat) {
+            const currentStock = parseFloat(mat.inStock) || 0;
+            updatedStock = parseFloat((currentStock + returnQty).toFixed(2));
+            const autoStatus = computeWarehouseStockStatus(mat.materialName, mat.unit || effectiveUnit, updatedStock);
+            await mat.update({
+                inStock: updatedStock,
+                status: autoStatus
+            });
+        } else {
+            const autoStatus = computeWarehouseStockStatus(effectiveName, effectiveUnit, returnQty);
+            mat = await WarehouseMaterial.create({
+                materialName: effectiveName,
+                materialGroup: materialGroup || null,
+                categoryType: categoryType || null,
+                specification: specification || null,
+                unit: effectiveUnit,
+                inStock: returnQty,
+                status: autoStatus
+            });
+        }
+
+        // 2. Find Project and Update BOM (Awarded Sheet)
+        let project = null;
+        if (siteId) {
+            project = await ProjectMaster.findOne({ where: { siteId: siteId } });
+        }
+        if (!project && clientName) {
+            project = await findMatchingProject(clientName);
+        }
+
+        let matchedBomItem = null;
+        let oldPlannedQty = 0;
+        let newPlannedQty = 0;
+        let unitRate = 0;
+
+        if (project) {
+            let bomItems = [];
+            if (project.bomItems) {
+                if (typeof project.bomItems === 'string') {
+                    try { bomItems = JSON.parse(project.bomItems); } catch(e) { bomItems = []; }
+                } else if (Array.isArray(project.bomItems)) {
+                    bomItems = [...project.bomItems];
+                }
+            }
+
+            const itGrp = (materialGroup || '').toLowerCase().trim();
+            const itCat = (categoryType || '').toLowerCase().trim();
+            const itSpec = (specification || '').toLowerCase().trim();
+            const mName = effectiveName.toLowerCase().trim();
+
+            // Tiered matching for BOM item
+            if (itGrp && itCat && itSpec) {
+                matchedBomItem = bomItems.find(b =>
+                    (b.materialGroup || '').toLowerCase().trim() === itGrp &&
+                    (b.categoryType || '').toLowerCase().trim() === itCat &&
+                    (b.specification || '').toLowerCase().trim() === itSpec
+                );
+            }
+            if (!matchedBomItem && itCat && itSpec) {
+                matchedBomItem = bomItems.find(b =>
+                    (b.categoryType || '').toLowerCase().trim() === itCat &&
+                    (b.specification || '').toLowerCase().trim() === itSpec
+                );
+            }
+            if (!matchedBomItem && itCat) {
+                matchedBomItem = bomItems.find(b =>
+                    (b.categoryType || '').toLowerCase().trim() === itCat ||
+                    (b.specification || '').toLowerCase().trim() === itCat
+                );
+            }
+            if (!matchedBomItem && itGrp && itSpec) {
+                matchedBomItem = bomItems.find(b =>
+                    (b.materialGroup || '').toLowerCase().trim() === itGrp &&
+                    (b.specification || '').toLowerCase().trim() === itSpec
+                );
+            }
+            if (!matchedBomItem && itSpec) {
+                matchedBomItem = bomItems.find(b =>
+                    (b.specification || '').toLowerCase().trim() === itSpec
+                );
+            }
+            if (!matchedBomItem && mName) {
+                matchedBomItem = bomItems.find(b => {
+                    const cat = (b.categoryType || '').toLowerCase().trim();
+                    const spec = (b.specification || '').toLowerCase().trim();
+                    const grp = (b.materialGroup || '').toLowerCase().trim();
+                    if (cat && mName.includes(cat)) return true;
+                    if (spec && mName.includes(spec)) return true;
+                    if (grp && mName.includes(grp)) return true;
+                    return false;
+                });
+            }
+            if (!matchedBomItem && itGrp) {
+                matchedBomItem = bomItems.find(b => (b.materialGroup || '').toLowerCase().trim() === itGrp);
+            }
+
+            if (matchedBomItem) {
+                oldPlannedQty = parseFloat(matchedBomItem.plannedQty) || 0;
+                newPlannedQty = Math.max(0, parseFloat((oldPlannedQty - returnQty).toFixed(2)));
+                matchedBomItem.plannedQty = newPlannedQty;
+
+                if (matchedBomItem.dispatchedQty !== undefined && matchedBomItem.dispatchedQty !== null) {
+                    const currentDisp = parseFloat(matchedBomItem.dispatchedQty) || 0;
+                    matchedBomItem.dispatchedQty = Math.max(0, parseFloat((currentDisp - returnQty).toFixed(2)));
+                    matchedBomItem.isDispatched = matchedBomItem.dispatchedQty > 0;
+                }
+                if (matchedBomItem.warehouseUnitsDrawn !== undefined && matchedBomItem.warehouseUnitsDrawn !== null) {
+                    const currentDrawn = parseFloat(matchedBomItem.warehouseUnitsDrawn) || 0;
+                    matchedBomItem.warehouseUnitsDrawn = Math.max(0, parseFloat((currentDrawn - returnQty).toFixed(2)));
+                }
+
+                unitRate = parseFloat(matchedBomItem.unitRate) || 0;
+                matchedBomItem.estimatedTotalCost = parseFloat((newPlannedQty * unitRate).toFixed(2));
+                const gstRate = parseFloat(matchedBomItem.gstPercent) || 0;
+                matchedBomItem.gstAmount = parseFloat(((matchedBomItem.estimatedTotalCost * gstRate) / 100).toFixed(2));
+                matchedBomItem.estAmount = parseFloat((matchedBomItem.estimatedTotalCost + matchedBomItem.gstAmount).toFixed(2));
+
+                const retNote = `[Returned ${returnQty} ${matchedBomItem.uom || effectiveUnit} on ${effectiveDate}${poNo ? ' (PO: ' + poNo + ')' : ''}]`;
+                matchedBomItem.remarks = matchedBomItem.remarks ? `${matchedBomItem.remarks} ${retNote}` : retNote;
+
+                project.bomItems = JSON.stringify(bomItems);
+
+                // If return has monetary value, reflect in SiteExpenseLedger & project siteExpenses
+                const returnVal = parseFloat((returnQty * unitRate).toFixed(2));
+                if (returnVal > 0) {
+                    try {
+                        await SiteExpenseLedger.create({
+                            expenseDate: effectiveDate,
+                            siteId: project.siteId,
+                            clientName: project.clientName,
+                            clientSiteName: project.location || project.clientName,
+                            mop: 'Warehouse',
+                            category: matchedBomItem.materialGroup || materialGroup || 'Warehouse',
+                            paymentThrough: 'Return',
+                            paidBy: 'Warehouse Return',
+                            billVoucher: 'Submitted',
+                            invoiceNo: poNo || 'RETURN',
+                            referenceNo: poNo || `RET-${Date.now()}`,
+                            vendorName: 'Warehouse Return',
+                            purpose: `${effectiveName} returned (${returnQty} ${effectiveUnit})`,
+                            amount: -returnVal,
+                            paymentNote: 'RETURN-STOCK',
+                            remarks: retNote,
+                            claimStatus: 'Returned'
+                        });
+
+                        const totalExp = await SiteExpenseLedger.sum('amount', { where: { siteId: project.siteId } }) || 0;
+                        project.siteExpenses = parseFloat(Number(totalExp).toFixed(2));
+                        if (project.siteValue) {
+                            project.margin = parseFloat(Number(project.siteValue - totalExp).toFixed(2));
+                            project.marginPercentage = project.siteValue > 0 ? parseFloat(((project.margin / project.siteValue) * 100).toFixed(1)) : 0;
+                        }
+                    } catch (e) {
+                        console.warn('Could not record expense ledger return credit:', e);
+                    }
+                }
+
+                await project.save();
+            }
+        }
+
+        // 3. Record Return in InventoryReturn table
+        const returnRecord = await InventoryReturn.create({
+            returnDate: effectiveDate,
+            clientName: project ? project.clientName : (clientName || 'Client'),
+            siteId: project ? project.siteId : (siteId || null),
+            poNo: poNo || null,
+            materialName: effectiveName,
+            materialGroup: materialGroup || (matchedBomItem ? matchedBomItem.materialGroup : null),
+            categoryType: categoryType || (matchedBomItem ? matchedBomItem.categoryType : null),
+            specification: specification || (matchedBomItem ? matchedBomItem.specification : null),
+            unit: effectiveUnit,
+            quantity: returnQty,
+            warehouseMaterialId: mat ? mat.id : null,
+            remarks: remarks || null,
+            status: 'Completed'
+        });
+
+        // 4. Update SiteExpenseLedger PO remark if poNo exists
+        if (poNo && project) {
+            try {
+                const matchedExpense = await SiteExpenseLedger.findOne({
+                    where: {
+                        siteId: project.siteId,
+                        [Op.or]: [
+                            { referenceNo: poNo },
+                            { referenceNo: { [Op.like]: `%${poNo}%` } },
+                            { invoiceNo: poNo }
+                        ]
+                    }
+                });
+                if (matchedExpense) {
+                    const poNote = `[Returned ${returnQty} ${effectiveUnit} to Warehouse on ${effectiveDate}]`;
+                    const curRem = matchedExpense.remarks || '';
+                    await matchedExpense.update({
+                        remarks: curRem ? `${curRem} ${poNote}` : poNote
+                    });
+                }
+            } catch (e) {
+                console.warn('Could not update PO remarks:', e);
+            }
+        }
+
+        res.json({
+            success: true,
+            message: `Successfully returned ${returnQty} ${effectiveUnit} of ${effectiveName} from ${project ? project.clientName : clientName}. Stock updated to ${updatedStock}.` +
+                     (matchedBomItem ? ` BOM planned quantity reduced from ${oldPlannedQty} to ${newPlannedQty} ${effectiveUnit}.` : ' (No matching BOM item found in project).'),
+            data: {
+                warehouseMaterial: mat,
+                returnRecord,
+                bomReduced: !!matchedBomItem,
+                oldPlannedQty,
+                newPlannedQty
+            }
+        });
+    } catch (err) {
+        console.error('Error in returnWarehouseMaterial:', err);
+        res.status(500).json({ success: false, message: 'Failed to process material return.', error: err.message });
+    }
+}
+
+async function getAllWarehouseReturns(req, res) {
+    try {
+        const returns = await InventoryReturn.findAll({
+            order: [['returnDate', 'DESC'], ['id', 'DESC']]
+        });
+        res.json({ success: true, data: returns });
+    } catch (err) {
+        console.error('Error fetching warehouse returns:', err);
+        res.status(500).json({ success: false, message: 'Failed to fetch warehouse returns.' });
+    }
+}
+
 
 // ==========================================
 // 3. GATE PASS CONTROLLER
@@ -743,26 +1026,30 @@ async function syncGatePassToExpensesAndBom(gatePass, items) {
                 movementRemarks += ` | Note: ${gatePass.remarks.trim()}`;
             }
 
-            const invNo = (it.invoiceNo || '').trim() || (gatePass.gatePassNo || '').trim() || `GP-${gpId}`;
+            const invNo = (it.invoiceNo || gatePass.invoiceNo || '').trim() || (gatePass.gatePassNo || '').trim() || `GP-${gpId}`;
             const targetPo = (it.poWoNo || gatePass.poWoNo || '').trim();
-            const invRef = (it.invoiceNo || '').trim();
+            const invRef = (it.invoiceNo || gatePass.invoiceNo || '').trim();
 
             // Check if there is an existing PO for this client or in Central Warehouse
             let matchedPoExpense = null;
             let matchedWarehousePo = null;
 
             if (targetPo) {
-                // 1. Look in client's own site expenses
-                matchedPoExpense = await SiteExpenseLedger.findOne({
-                    where: {
-                        siteId: siteId,
-                        [Op.or]: [
-                            { referenceNo: targetPo },
-                            { referenceNo: { [Op.like]: `%${targetPo}%` } },
-                            { invoiceNo: targetPo }
-                        ]
-                    }
-                });
+                const isExplicitWhPo = targetPo.toUpperCase().includes('SWH') || targetPo.toUpperCase().includes('WAREHOUSE') || targetPo.toUpperCase().startsWith('SOLAR/SWH');
+
+                // 1. Look in client's own site expenses ONLY if not explicitly a Warehouse PO
+                if (!isExplicitWhPo) {
+                    matchedPoExpense = await SiteExpenseLedger.findOne({
+                        where: {
+                            siteId: siteId,
+                            [Op.or]: [
+                                { referenceNo: targetPo },
+                                { referenceNo: { [Op.like]: `%${targetPo}%` } },
+                                { invoiceNo: targetPo }
+                            ]
+                        }
+                    });
+                }
 
                 // 2. Look in Warehouse POs
                 if (!matchedPoExpense) {
@@ -770,7 +1057,11 @@ async function syncGatePassToExpensesAndBom(gatePass, items) {
                         where: {
                             [Op.or]: [
                                 { siteId: 'WAREHOUSE' },
-                                { siteId: { [Op.like]: '%WAREHOUSE%' } }
+                                { siteId: 'SWH' },
+                                { siteId: { [Op.like]: '%WAREHOUSE%' } },
+                                { siteId: { [Op.like]: '%SWH%' } },
+                                { referenceNo: { [Op.like]: '%SWH%' } },
+                                { referenceNo: { [Op.like]: '%SOLAR%' } }
                             ],
                             [Op.and]: [
                                 {
@@ -783,6 +1074,29 @@ async function syncGatePassToExpensesAndBom(gatePass, items) {
                             ]
                         }
                     });
+
+                    if (!matchedWarehousePo) {
+                        try {
+                            const vPo = await VendorPoWo.findOne({
+                                where: {
+                                    [Op.or]: [
+                                        { poWoNumber: targetPo },
+                                        { poWoNumber: { [Op.like]: `%${targetPo}%` } },
+                                        { invoiceNo: targetPo }
+                                    ]
+                                }
+                            });
+                            if (vPo) {
+                                matchedWarehousePo = {
+                                    referenceNo: vPo.poWoNumber,
+                                    invoiceNo: vPo.invoiceNo || '',
+                                    vendorName: vPo.vendorName || '',
+                                    purpose: vPo.materialDescription || 'Material',
+                                    category: 'Warehouse'
+                                };
+                            }
+                        } catch (vErr) {}
+                    }
                 }
             }
 
@@ -846,6 +1160,15 @@ async function syncGatePassToExpensesAndBom(gatePass, items) {
                     }
                 }
 
+                // Use the client's quoted rate from the Awarded Site BOM
+                const bomRate = matched ? (parseFloat(matched.unitRate) || parseFloat(matched.rate) || 0) : 0;
+                let effectiveAmt = amt;
+                if (bomRate > 0 && qty > 0) {
+                    effectiveAmt = Math.round(qty * bomRate * 100) / 100;
+                } else if (rate > 0 && qty > 0) {
+                    effectiveAmt = Math.round(qty * rate * 100) / 100;
+                }
+
                 // Create an expense record under the client's expenses ledger for this dispatch
                 const vendorVal = (it.vendorName || (matchedWarehousePo ? matchedWarehousePo.vendorName : '') || '').trim();
                 const purposeVal = it.materialName || (matchedWarehousePo ? matchedWarehousePo.purpose : 'Material');
@@ -855,16 +1178,16 @@ async function syncGatePassToExpensesAndBom(gatePass, items) {
                     siteId: siteId,
                     clientName: project.clientName,
                     clientSiteName: project.location || project.clientName,
-                    mop: matchedWarehousePo ? 'Warehouse' : 'Gatepass',
+                    mop: 'Warehouse',
                     category: it.materialGroup || (matchedWarehousePo ? matchedWarehousePo.category : 'Warehouse'),
-                    paymentThrough: 'Gatepass',
+                    paymentThrough: 'Warehouse',
                     paidBy: gatePass.siteEngineer || 'Warehouse Dispatch',
                     billVoucher: 'Submitted',
-                    invoiceNo: invNo,
-                    referenceNo: targetPo || (it.invoiceNo ? it.invoiceNo.trim() : gpNo),
+                    invoiceNo: (it.invoiceNo || gatePass.invoiceNo || '').trim() || invNo,
+                    referenceNo: targetPo || (gatePass.poWoNo ? gatePass.poWoNo.trim() : gpNo),
                     vendorName: vendorVal,
                     purpose: purposeVal,
-                    amount: amt,
+                    amount: effectiveAmt,
                     paymentNote: `GATEPASS-${gpId}`,
                     remarks: movementRemarks,
                     claimStatus: 'Dispatched'
@@ -873,12 +1196,15 @@ async function syncGatePassToExpensesAndBom(gatePass, items) {
 
             // Update matching BOM item
             if (matched) {
+                const bomRate = parseFloat(matched.unitRate) || parseFloat(matched.rate) || 0;
+                const effectiveAllocAmt = (bomRate > 0 && qty > 0) ? Math.round(qty * bomRate * 100) / 100 : amt;
                 matched.isDispatched = true;
                 matched.dispatchedQty = cumulativeDispatched;
                 matched.dispatchDate = it.dispatchDate || gatePass.gatePassDate;
-                matched.allocatedExpenseAmount = (matched.allocatedExpenseAmount || 0) + amt;
+                matched.allocatedExpenseAmount = (matched.allocatedExpenseAmount || 0) + effectiveAllocAmt;
                 matched.expenseSource = 'Warehouse';
-                matched.invoiceRef = invNo;
+                matched.invoiceRef = (it.invoiceNo || gatePass.invoiceNo || '').trim() || invNo;
+                matched.poRef = targetPo || gatePass.poWoNo || '';
                 matched.warehouseUnitsDrawn = cumulativeDispatched;
                 if (remaining <= 0) {
                     matched.remarks = `Dispatched ${cumulativeDispatched} ${uom} (Fully Dispatched - 0 left of ${plannedQty} ${uom} BOM)`;
@@ -896,12 +1222,12 @@ async function syncGatePassToExpensesAndBom(gatePass, items) {
                 siteId: siteId,
                 clientName: project.clientName,
                 clientSiteName: project.location || project.clientName,
-                mop: 'Gatepass',
+                mop: 'Warehouse',
                 category: 'Warehouse',
-                paymentThrough: 'Gatepass',
+                paymentThrough: 'Warehouse',
                 paidBy: gatePass.siteEngineer || 'Warehouse Dispatch',
                 billVoucher: 'Submitted',
-                invoiceNo: gatePass.gatePassNo || `GP-${gpId}`,
+                invoiceNo: gatePass.invoiceNo || gatePass.gatePassNo || `GP-${gpId}`,
                 referenceNo: `GP-${gpId}-TRANS`,
                 purpose: `Transport Cost - Gate Pass #${gpId}`,
                 amount: transportCost,
@@ -1035,7 +1361,7 @@ async function removeGatePassExpensesAndRestoreStock(gatePass) {
 
 async function createGatePass(req, res) {
     try {
-        let { gatePassNo, gatePassDate, descriptions, unit, quantity, clientName, siteEngineer, remarks, items, transportCost, poWoNo } = req.body;
+        let { gatePassNo, invoiceNo, gatePassDate, descriptions, unit, quantity, clientName, siteEngineer, remarks, items, transportCost, poWoNo } = req.body;
         if (!clientName || !clientName.trim()) {
             return res.status(400).json({ success: false, message: 'Client name is required.' });
         }
@@ -1067,6 +1393,7 @@ async function createGatePass(req, res) {
 
         const created = await GatePass.create({
             gatePassNo: gatePassNo ? gatePassNo.trim() : null,
+            invoiceNo: invoiceNo ? invoiceNo.trim() : null,
             gatePassDate: gatePassDate || new Date().toISOString().substring(0, 10),
             descriptions: descriptions.trim(),
             unit: unit || 'Nos',
@@ -1092,7 +1419,7 @@ async function createGatePass(req, res) {
                 return {
                     gatePassId: created.id,
                     dispatchDate: m.dispatchDate || gatePassDate || new Date().toISOString().substring(0, 10),
-                    invoiceNo: (m.invoiceNo || '').trim(),
+                    invoiceNo: (m.invoiceNo || invoiceNo || '').trim(),
                     poWoNo: (m.poWoNo || poWoNo || '').trim() || null,
                     materialName: m.materialName && m.materialName.trim() ? m.materialName.trim() : (autoName || 'Material'),
                     materialGroup: grp || null,
@@ -1130,7 +1457,7 @@ async function createGatePass(req, res) {
 async function updateGatePass(req, res) {
     try {
         const { id } = req.params;
-        let { gatePassNo, gatePassDate, descriptions, unit, quantity, clientName, siteEngineer, remarks, items, totalAmount, transportCost, poWoNo } = req.body;
+        let { gatePassNo, invoiceNo, gatePassDate, descriptions, unit, quantity, clientName, siteEngineer, remarks, items, totalAmount, transportCost, poWoNo } = req.body;
         const pass = await GatePass.findByPk(id, {
             include: [{ model: GatePassItem, as: 'items' }]
         });
@@ -1162,6 +1489,7 @@ async function updateGatePass(req, res) {
 
         await pass.update({
             gatePassNo: gatePassNo !== undefined ? (gatePassNo ? gatePassNo.trim() : null) : pass.gatePassNo,
+            invoiceNo: invoiceNo !== undefined ? (invoiceNo ? invoiceNo.trim() : null) : pass.invoiceNo,
             gatePassDate: gatePassDate || pass.gatePassDate,
             descriptions: descriptions !== undefined ? descriptions.trim() : pass.descriptions,
             unit: unit !== undefined ? unit : pass.unit,
@@ -1189,7 +1517,7 @@ async function updateGatePass(req, res) {
                     return {
                         gatePassId: id,
                         dispatchDate: m.dispatchDate || pass.gatePassDate || new Date().toISOString().substring(0, 10),
-                        invoiceNo: (m.invoiceNo || '').trim(),
+                        invoiceNo: (m.invoiceNo || invoiceNo || pass.invoiceNo || '').trim(),
                         poWoNo: (m.poWoNo || poWoNo || pass.poWoNo || '').trim() || null,
                         materialName: m.materialName && m.materialName.trim() ? m.materialName.trim() : (autoName || 'Material'),
                         materialGroup: grp || null,
@@ -1696,7 +2024,11 @@ async function getClientPos(req, res) {
 
         const siteFilters = [
             { siteId: 'WAREHOUSE' },
-            { siteId: { [Op.like]: '%WAREHOUSE%' } }
+            { siteId: 'SWH' },
+            { siteId: { [Op.like]: '%WAREHOUSE%' } },
+            { siteId: { [Op.like]: '%SWH%' } },
+            { referenceNo: { [Op.like]: '%SWH%' } },
+            { referenceNo: { [Op.like]: '%SOLAR%' } }
         ];
 
         if (targetSiteId) {
@@ -1721,16 +2053,25 @@ async function getClientPos(req, res) {
             where: {
                 [Op.or]: siteFilters,
                 paymentThrough: {
-                    [Op.in]: ['P.O', 'W.O', 'PO', 'WO', 'p.o', 'w.o', 'po', 'wo']
+                    [Op.in]: ['P.O', 'W.O', 'PO', 'WO', 'p.o', 'w.o', 'po', 'wo', 'Warehouse', 'WAREHOUSE']
                 }
             },
             order: [['expenseDate', 'DESC'], ['id', 'DESC']]
         });
 
-        const formatted = pos.map(p => {
-            const isWh = (p.siteId || '').toUpperCase().includes('WAREHOUSE');
+        const seenPoNumbers = new Set();
+        const formatted = [];
+
+        for (const p of pos) {
+            const rawSite = (p.siteId || '').toUpperCase();
+            const rawRef = (p.referenceNo || '').toUpperCase();
+            const isWh = rawSite.includes('WAREHOUSE') || rawSite.includes('SWH') || rawRef.includes('/SWH/') || rawRef.startsWith('SOLAR/SWH');
             const poNo = (p.referenceNo || '').trim() || `PO-${p.id}`;
-            return {
+            const key = poNo.toLowerCase();
+            if (seenPoNumbers.has(key)) continue;
+            seenPoNumbers.add(key);
+
+            formatted.push({
                 id: p.id,
                 siteId: p.siteId,
                 clientName: p.clientName,
@@ -1744,8 +2085,57 @@ async function getClientPos(req, res) {
                 remarks: p.remarks || '',
                 claimStatus: p.claimStatus || 'Active',
                 label: `${poNo} - ${p.purpose || 'Material'} (₹${(parseFloat(p.amount) || 0).toLocaleString('en-IN')}) [${isWh ? 'Warehouse PO' : (p.clientName || p.siteId)}]`
-            };
-        });
+            });
+        }
+
+        // Also merge from VendorPoWo if not already listed
+        try {
+            const vPos = await VendorPoWo.findAll({
+                where: {
+                    [Op.or]: [
+                        { clientName: { [Op.like]: '%Warehouse%' } },
+                        { clientName: { [Op.like]: '%SWH%' } },
+                        { poWoNumber: { [Op.like]: '%SWH%' } },
+                        { poWoNumber: { [Op.like]: '%SOLAR%' } },
+                        ...(targetSiteId ? [
+                            { clientName: { [Op.like]: `%${targetSiteId}%` } },
+                            ...(cleanSiteId ? [{ clientName: { [Op.like]: `%${cleanSiteId}%` } }] : [])
+                        ] : []),
+                        ...(clientName ? [{ clientName: { [Op.like]: `%${clientName}%` } }] : [])
+                    ]
+                },
+                order: [['date', 'DESC'], ['id', 'DESC']]
+            });
+
+            for (const vp of vPos) {
+                const poNo = (vp.poWoNumber || '').trim();
+                if (!poNo) continue;
+                const key = poNo.toLowerCase();
+                if (seenPoNumbers.has(key)) continue;
+                seenPoNumbers.add(key);
+
+                const cName = (vp.clientName || '').toUpperCase();
+                const isWh = cName.includes('WAREHOUSE') || cName.includes('SWH') || poNo.toUpperCase().includes('/SWH/') || poNo.toUpperCase().startsWith('SOLAR/SWH');
+
+                formatted.push({
+                    id: vp.id,
+                    siteId: isWh ? 'WAREHOUSE' : (targetSiteId || 'UNASSIGNED'),
+                    clientName: vp.clientName || 'Central Warehouse (SWH)',
+                    isWarehouse: isWh,
+                    date: vp.date,
+                    poWoNo: poNo,
+                    invoiceNo: vp.invoiceNo || '',
+                    vendorName: vp.vendorName || '',
+                    purpose: vp.materialDescription || '',
+                    amount: parseFloat(vp.orderValue) || 0,
+                    remarks: vp.remarks || '',
+                    claimStatus: vp.billVoucherStatus || 'Active',
+                    label: `${poNo} - ${vp.materialDescription || 'Material'} (₹${(parseFloat(vp.orderValue) || 0).toLocaleString('en-IN')}) [${isWh ? 'Warehouse PO' : (vp.clientName || 'PO')}]`
+                });
+            }
+        } catch (vErr) {
+            console.warn('Warning querying VendorPoWo in getClientPos:', vErr.message);
+        }
 
         res.json({ success: true, data: formatted });
     } catch (err) {
@@ -1971,6 +2361,8 @@ module.exports = {
     updateWarehouseMaterial,
     deleteWarehouseMaterial,
     deleteAllWarehouseMaterials,
+    returnWarehouseMaterial,
+    getAllWarehouseReturns,
     // Gate Pass
     getAllGatePasses,
     createGatePass,

@@ -25,15 +25,8 @@ function parseToIsoDate(dateStr) {
             const jsDate = new Date(Math.round((num - 25569) * 86400 * 1000));
             if (!isNaN(jsDate.getTime())) {
                 const yyyy = jsDate.getUTCFullYear();
-                let m = jsDate.getUTCMonth() + 1;
-                let d = jsDate.getUTCDate();
-                if (d <= 12) {
-                    const temp = m;
-                    m = d;
-                    d = temp;
-                }
-                const mm = String(m).padStart(2, '0');
-                const dd = String(d).padStart(2, '0');
+                const mm = String(jsDate.getUTCMonth() + 1).padStart(2, '0');
+                const dd = String(jsDate.getUTCDate()).padStart(2, '0');
                 return `${yyyy}-${mm}-${dd}`;
             }
         }
@@ -208,7 +201,7 @@ async function syncProjectReceived(siteId) {
         }
     }) || 0;
 
-    const project = await ProjectMaster.findOne({
+    let project = await ProjectMaster.findOne({
         where: {
             [Op.or]: [
                 { siteId: siteId },
@@ -217,12 +210,72 @@ async function syncProjectReceived(siteId) {
             ]
         }
     });
-    if (project) {
+
+    if (!project && totalRecv > 0) {
+        const firstPay = await ClientPaymentLedger.findOne({
+            where: {
+                [Op.or]: [
+                    { siteId: siteId },
+                    { siteId: rawClean },
+                    { siteId: cleanSiteId }
+                ]
+            },
+            order: [['paymentDate', 'ASC']]
+        });
+        if (firstPay) {
+            let capacity = '5';
+            let location = 'Chennai';
+            let cName = firstPay.clientName || ('Client ' + cleanSiteId);
+            if (firstPay.clientSiteName) {
+                const capMatch = firstPay.clientSiteName.match(/(\d+(\.\d+)?)\s*KW/i);
+                if (capMatch) capacity = capMatch[1];
+                const commaParts = firstPay.clientSiteName.split(',');
+                if (commaParts.length >= 3) {
+                    location = commaParts.slice(2).join(', ').trim();
+                } else if (commaParts.length >= 2) {
+                    location = commaParts[1].trim();
+                }
+            }
+            const estValue = Math.max(totalRecv, (parseFloat(capacity) || 5) * 60000 || 200000);
+            project = await ProjectMaster.create({
+                awardedDate: firstPay.paymentDate || new Date().toISOString().slice(0, 10),
+                siteId: cleanSiteId,
+                clientName: cName,
+                location: location,
+                contactNo: '',
+                emailId: '',
+                address: location,
+                siteCapacity: `${capacity} kW`,
+                siteValue: parseFloat(estValue.toFixed(2)),
+                siteType: 'Residential',
+                systemType: 'Waaree',
+                siteCategory: 'Rooftop',
+                clientType: 'Individual',
+                saleType: 'Direct Sale',
+                orderBy: 'K KARTHIKEYAN',
+                received: parseFloat(Number(totalRecv).toFixed(2)),
+                due: Math.max(0, parseFloat((estValue - totalRecv).toFixed(2))),
+                siteExpenses: 0.00,
+                margin: parseFloat(Number(totalRecv).toFixed(2)),
+                marginPercentage: estValue > 0 ? parseFloat(((totalRecv / estValue) * 100).toFixed(2)) : 0,
+                materialsSupply: true,
+                installation: true,
+                ebProcess: true,
+                documents: true,
+                warranty: false,
+                handedOver: false
+            });
+        }
+    } else if (project) {
         project.received = parseFloat(Number(totalRecv).toFixed(2));
+        const siteVal = parseFloat(project.siteValue) || 0;
+        project.due = Math.max(0, siteVal - totalRecv);
+        const exp = parseFloat(project.siteExpenses) || 0;
+        project.margin = totalRecv - exp;
+        project.marginPercentage = siteVal > 0 ? parseFloat(((project.margin / siteVal) * 100).toFixed(2)) : 0;
         await project.save();
-        return project;
     }
-    return null;
+    return project;
 }
 
 // Helper to recalculate and sync ProjectMaster siteExpenses & margin & BOM items
@@ -322,24 +375,24 @@ async function syncProjectExpenses(siteId) {
 exports.getAllPayments = async (req, res) => {
     try {
         const { search, siteId, paymentMode, mop, startDate, endDate } = req.query;
-        const whereClause = {};
+        const andConditions = [];
 
         if (siteId) {
             const rawClean = String(siteId).replace(/:/g, '').trim();
             const spMatch = rawClean.match(/SP[-_\s]*(\d+)/i);
             const cleanSiteId = spMatch ? `SP${spMatch[1]}` : rawClean;
 
-            const siteConditions = [
-                { siteId: siteId },
-                { siteId: rawClean },
-                { siteId: cleanSiteId },
-                { siteId: { [Op.like]: `${cleanSiteId} %` } },
-                { siteId: { [Op.like]: `${cleanSiteId}:%` } },
-                { clientSiteName: { [Op.like]: `${cleanSiteId} %` } },
-                { clientSiteName: { [Op.like]: `${cleanSiteId}:%` } }
-            ];
-
-            whereClause[Op.or] = siteConditions;
+            andConditions.push({
+                [Op.or]: [
+                    { siteId: siteId },
+                    { siteId: rawClean },
+                    { siteId: cleanSiteId },
+                    { siteId: { [Op.like]: `${cleanSiteId} %` } },
+                    { siteId: { [Op.like]: `${cleanSiteId}:%` } },
+                    { clientSiteName: { [Op.like]: `${cleanSiteId} %` } },
+                    { clientSiteName: { [Op.like]: `${cleanSiteId}:%` } }
+                ]
+            });
         }
 
         if (paymentMode && paymentMode !== 'All') {
@@ -348,47 +401,55 @@ exports.getAllPayments = async (req, res) => {
             const regularModes = modes.filter(m => m !== '(Blanks)');
 
             if (hasBlanks && regularModes.length > 0) {
-                whereClause[Op.or] = [
-                    { paymentMode: { [Op.in]: regularModes } },
-                    { paymentMode: null },
-                    { paymentMode: '' },
-                    { paymentMode: '(Blanks)' }
-                ];
+                andConditions.push({
+                    [Op.or]: [
+                        { paymentMode: { [Op.in]: regularModes } },
+                        { paymentMode: null },
+                        { paymentMode: '' },
+                        { paymentMode: '(Blanks)' }
+                    ]
+                });
             } else if (hasBlanks) {
-                whereClause[Op.or] = [
-                    { paymentMode: null },
-                    { paymentMode: '' },
-                    { paymentMode: '(Blanks)' }
-                ];
+                andConditions.push({
+                    [Op.or]: [
+                        { paymentMode: null },
+                        { paymentMode: '' },
+                        { paymentMode: '(Blanks)' }
+                    ]
+                });
             } else if (regularModes.length > 0) {
-                whereClause.paymentMode = { [Op.in]: regularModes };
+                andConditions.push({ paymentMode: { [Op.in]: regularModes } });
             }
         }
 
         if (mop && mop !== 'All') {
             const mops = mop.split(',').map(m => m.trim()).filter(Boolean);
-            if (mops.length > 0) whereClause.mop = { [Op.in]: mops };
+            if (mops.length > 0) andConditions.push({ mop: { [Op.in]: mops } });
         }
 
         if (search) {
-            whereClause[Op.or] = [
-                { siteId: { [Op.like]: `%${search}%` } },
-                { clientName: { [Op.like]: `%${search}%` } },
-                { clientSiteName: { [Op.like]: `%${search}%` } },
-                { paymentMode: { [Op.like]: `%${search}%` } },
-                { remarks: { [Op.like]: `%${search}%` } },
-                { mop: { [Op.like]: `%${search}%` } },
-                { referenceNo: { [Op.like]: `%${search}%` } }
-            ];
+            andConditions.push({
+                [Op.or]: [
+                    { siteId: { [Op.like]: `%${search}%` } },
+                    { clientName: { [Op.like]: `%${search}%` } },
+                    { clientSiteName: { [Op.like]: `%${search}%` } },
+                    { paymentMode: { [Op.like]: `%${search}%` } },
+                    { remarks: { [Op.like]: `%${search}%` } },
+                    { mop: { [Op.like]: `%${search}%` } },
+                    { referenceNo: { [Op.like]: `%${search}%` } }
+                ]
+            });
         }
 
         if (startDate && endDate) {
-            whereClause.paymentDate = { [Op.between]: [parseToIsoDate(startDate), parseToIsoDate(endDate)] };
+            andConditions.push({ paymentDate: { [Op.between]: [parseToIsoDate(startDate), parseToIsoDate(endDate)] } });
         } else if (startDate) {
-            whereClause.paymentDate = { [Op.gte]: parseToIsoDate(startDate) };
+            andConditions.push({ paymentDate: { [Op.gte]: parseToIsoDate(startDate) } });
         } else if (endDate) {
-            whereClause.paymentDate = { [Op.lte]: parseToIsoDate(endDate) };
+            andConditions.push({ paymentDate: { [Op.lte]: parseToIsoDate(endDate) } });
         }
+
+        const whereClause = andConditions.length > 0 ? { [Op.and]: andConditions } : {};
 
         const payments = await ClientPaymentLedger.findAll({
             where: whereClause,
@@ -627,29 +688,149 @@ exports.deletePaymentsBySiteId = async (req, res) => {
     }
 };
 
+exports.bulkUploadPayments = async (req, res) => {
+    try {
+        const { payments, replaceAll } = req.body;
+        if (!payments || !Array.isArray(payments) || payments.length === 0) {
+            return res.status(400).json({ success: false, message: 'An array of payment records is required.' });
+        }
+
+        if (replaceAll) {
+            await ClientPaymentLedger.destroy({ where: {} });
+            const allProjects = await ProjectMaster.findAll();
+            for (const p of allProjects) {
+                p.received = 0.00;
+                const siteVal = parseFloat(p.siteValue) || 0;
+                p.due = siteVal;
+                const exp = parseFloat(p.siteExpenses) || 0;
+                p.margin = 0.00 - exp;
+                p.marginPercentage = siteVal > 0 ? parseFloat(((p.margin / siteVal) * 100).toFixed(2)) : 0;
+                await p.save();
+            }
+        }
+
+        const maxRow = await ClientPaymentLedger.findOne({ order: [['sNo', 'DESC']] });
+        let nextSNo = maxRow && maxRow.sNo ? maxRow.sNo + 1 : 1;
+
+        const preparedPayments = [];
+        const siteSet = new Set();
+
+        for (let i = 0; i < payments.length; i++) {
+            const p = payments[i];
+            const amount = parseFloat(p.amount) || 0;
+            if (amount <= 0) continue;
+
+            const resolved = await resolveProjectSiteId(p.siteId, p.clientName, p.clientSiteName);
+            const cleanSiteId = resolved.siteId;
+            const finalClientName = resolved.clientName;
+            const finalClientSiteName = resolved.clientSiteName;
+            const isoDate = parseToIsoDate(p.paymentDate || p.rawDate);
+            const finalMoP = p.mop || deriveMoP(isoDate);
+
+            siteSet.add(cleanSiteId);
+
+            preparedPayments.push({
+                sNo: parseInt(p.sNo) || (nextSNo++),
+                mop: finalMoP,
+                paymentDate: isoDate,
+                clientSiteName: finalClientSiteName,
+                siteId: cleanSiteId,
+                clientName: finalClientName,
+                amount: amount,
+                paymentMode: p.paymentMode || 'Bank Transfer / NEFT',
+                remarks: p.remarks || '',
+                referenceNo: p.referenceNo || ''
+            });
+        }
+
+        if (preparedPayments.length === 0) {
+            return res.status(400).json({ success: false, message: 'No valid payment records to insert.' });
+        }
+
+        const inserted = await ClientPaymentLedger.bulkCreate(preparedPayments);
+
+        let syncedProjects = 0;
+        for (const sid of siteSet) {
+            await syncProjectReceived(sid);
+            syncedProjects++;
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: `Successfully uploaded and synced ${inserted.length} payment records across ${syncedProjects} projects.`,
+            count: inserted.length
+        });
+    } catch (err) {
+        console.error('Error in bulkUploadPayments:', err);
+        return res.status(500).json({ success: false, message: 'Error importing payment ledger: ' + err.message });
+    }
+};
+
+exports.syncAllPaymentSites = async (req, res) => {
+    try {
+        const payments = await ClientPaymentLedger.findAll();
+        const siteTotals = {};
+
+        for (const p of payments) {
+            const rawClean = (p.siteId || '').replace(/:/g, '').trim().toUpperCase();
+            if (!rawClean) continue;
+            const spMatch = rawClean.match(/^SP\d+/i);
+            const sid = spMatch ? spMatch[0].toUpperCase() : rawClean;
+
+            if (!siteTotals[sid]) {
+                siteTotals[sid] = {
+                    total: 0,
+                    clientName: p.clientName,
+                    clientSiteName: p.clientSiteName,
+                    firstDate: p.paymentDate
+                };
+            }
+            siteTotals[sid].total += parseFloat(p.amount) || 0;
+            if (p.paymentDate && (!siteTotals[sid].firstDate || p.paymentDate < siteTotals[sid].firstDate)) {
+                siteTotals[sid].firstDate = p.paymentDate;
+            }
+        }
+
+        let synced = 0;
+        for (const sid of Object.keys(siteTotals)) {
+            await syncProjectReceived(sid);
+            synced++;
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: `Successfully synchronized ${synced} projects from client payment ledger.`,
+            count: synced
+        });
+    } catch (err) {
+        console.error('Error in syncAllPaymentSites:', err);
+        return res.status(500).json({ success: false, message: 'Error syncing payment sites: ' + err.message });
+    }
+};
+
 // --- EXPENSES CONTROLLER ---
 
 exports.getAllExpenses = async (req, res) => {
     try {
         const { search, siteId, mop, paymentThrough, purpose, paidBy, billVoucher, startDate, endDate } = req.query;
-        const whereClause = {};
+        const andConditions = [];
 
         if (siteId) {
             const rawClean = String(siteId).replace(/:/g, '').trim();
             const spMatch = rawClean.match(/SP[-_\s]*(\d+)/i);
             const cleanSiteId = spMatch ? `SP${spMatch[1]}` : rawClean;
 
-            const siteConditions = [
-                { siteId: siteId },
-                { siteId: rawClean },
-                { siteId: cleanSiteId },
-                { siteId: { [Op.like]: `${cleanSiteId} %` } },
-                { siteId: { [Op.like]: `${cleanSiteId}:%` } },
-                { clientSiteName: { [Op.like]: `${cleanSiteId} %` } },
-                { clientSiteName: { [Op.like]: `${cleanSiteId}:%` } }
-            ];
-
-            whereClause[Op.or] = siteConditions;
+            andConditions.push({
+                [Op.or]: [
+                    { siteId: siteId },
+                    { siteId: rawClean },
+                    { siteId: cleanSiteId },
+                    { siteId: { [Op.like]: `${cleanSiteId} %` } },
+                    { siteId: { [Op.like]: `${cleanSiteId}:%` } },
+                    { clientSiteName: { [Op.like]: `${cleanSiteId} %` } },
+                    { clientSiteName: { [Op.like]: `${cleanSiteId}:%` } }
+                ]
+            });
         }
 
         // Helper for multi-select with blanks
@@ -660,22 +841,24 @@ exports.getAllExpenses = async (req, res) => {
             const regularItems = items.filter(m => m !== '(Blanks)');
 
             if (hasBlanks && regularItems.length > 0) {
-                whereClause[Op.or] = whereClause[Op.or] || [];
-                whereClause[Op.or].push(
-                    { [fieldName]: { [Op.in]: regularItems } },
-                    { [fieldName]: null },
-                    { [fieldName]: '' },
-                    { [fieldName]: '(Blanks)' }
-                );
+                andConditions.push({
+                    [Op.or]: [
+                        { [fieldName]: { [Op.in]: regularItems } },
+                        { [fieldName]: null },
+                        { [fieldName]: '' },
+                        { [fieldName]: '(Blanks)' }
+                    ]
+                });
             } else if (hasBlanks) {
-                whereClause[Op.or] = whereClause[Op.or] || [];
-                whereClause[Op.or].push(
-                    { [fieldName]: null },
-                    { [fieldName]: '' },
-                    { [fieldName]: '(Blanks)' }
-                );
+                andConditions.push({
+                    [Op.or]: [
+                        { [fieldName]: null },
+                        { [fieldName]: '' },
+                        { [fieldName]: '(Blanks)' }
+                    ]
+                });
             } else if (regularItems.length > 0) {
-                whereClause[fieldName] = { [Op.in]: regularItems };
+                andConditions.push({ [fieldName]: { [Op.in]: regularItems } });
             }
         };
 
@@ -686,41 +869,35 @@ exports.getAllExpenses = async (req, res) => {
 
         if (mop && mop !== 'All') {
             const mops = mop.split(',').map(m => m.trim()).filter(Boolean);
-            if (mops.length > 0) whereClause.mop = { [Op.in]: mops };
+            if (mops.length > 0) andConditions.push({ mop: { [Op.in]: mops } });
         }
 
         if (search) {
-            const searchConditions = [
-                { siteId: { [Op.like]: `%${search}%` } },
-                { clientName: { [Op.like]: `%${search}%` } },
-                { clientSiteName: { [Op.like]: `%${search}%` } },
-                { purpose: { [Op.like]: `%${search}%` } },
-                { paymentThrough: { [Op.like]: `%${search}%` } },
-                { paidBy: { [Op.like]: `%${search}%` } },
-                { remarks: { [Op.like]: `%${search}%` } },
-                { mop: { [Op.like]: `%${search}%` } },
-                { billVoucher: { [Op.like]: `%${search}%` } },
-                { vendorName: { [Op.like]: `%${search}%` } }
-            ];
-
-            if (whereClause[Op.or]) {
-                whereClause[Op.and] = [
-                    { [Op.or]: whereClause[Op.or] },
-                    { [Op.or]: searchConditions }
-                ];
-                delete whereClause[Op.or];
-            } else {
-                whereClause[Op.or] = searchConditions;
-            }
+            andConditions.push({
+                [Op.or]: [
+                    { siteId: { [Op.like]: `%${search}%` } },
+                    { clientName: { [Op.like]: `%${search}%` } },
+                    { clientSiteName: { [Op.like]: `%${search}%` } },
+                    { purpose: { [Op.like]: `%${search}%` } },
+                    { paymentThrough: { [Op.like]: `%${search}%` } },
+                    { paidBy: { [Op.like]: `%${search}%` } },
+                    { remarks: { [Op.like]: `%${search}%` } },
+                    { mop: { [Op.like]: `%${search}%` } },
+                    { billVoucher: { [Op.like]: `%${search}%` } },
+                    { vendorName: { [Op.like]: `%${search}%` } }
+                ]
+            });
         }
 
         if (startDate && endDate) {
-            whereClause.expenseDate = { [Op.between]: [parseToIsoDate(startDate), parseToIsoDate(endDate)] };
+            andConditions.push({ expenseDate: { [Op.between]: [parseToIsoDate(startDate), parseToIsoDate(endDate)] } });
         } else if (startDate) {
-            whereClause.expenseDate = { [Op.gte]: parseToIsoDate(startDate) };
+            andConditions.push({ expenseDate: { [Op.gte]: parseToIsoDate(startDate) } });
         } else if (endDate) {
-            whereClause.expenseDate = { [Op.lte]: parseToIsoDate(endDate) };
+            andConditions.push({ expenseDate: { [Op.lte]: parseToIsoDate(endDate) } });
         }
+
+        const whereClause = andConditions.length > 0 ? { [Op.and]: andConditions } : {};
 
         const expenses = await SiteExpenseLedger.findAll({
             where: whereClause,
@@ -1123,11 +1300,71 @@ function extractDocxContent(buffer) {
         }
     }
 
+    // Extract 2-column detailed terms table from word/document.xml if present
+    const detailedTerms = [];
+    if (entries['word/document.xml']) {
+        const docXml = entries['word/document.xml'].toString('utf8');
+        const trMatches = docXml.match(/<w:tr[\s>][\s\S]*?<\/w:tr>/g) || [];
+        for (const trXml of trMatches) {
+            const tcMatches = trXml.match(/<w:tc[\s>][\s\S]*?<\/w:tc>/g) || [];
+            if (tcMatches.length >= 2) {
+                const sNoRaw = decodeXmlEntities(tcMatches[0].replace(/<[^>]+>/g, '')).trim();
+                if (!sNoRaw || /^(s\.?no|sl\.?no|no\.?)$/i.test(sNoRaw)) continue;
+
+                const pMatches = tcMatches.slice(1).join('').match(/<w:p[\s>][\s\S]*?<\/w:p>/g) || [];
+                const lines = [];
+                let detectedTitle = '';
+
+                for (let pIdx = 0; pIdx < pMatches.length; pIdx++) {
+                    const p = pMatches[pIdx];
+                    const tMatches = p.match(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g) || [];
+                    const text = decodeXmlEntities(tMatches.map(t => t.replace(/<[^>]+>/g, '')).join('')).trim();
+                    if (!text) continue;
+
+                    const isBold = /<w:b[\s\/>]/i.test(p);
+                    if (pIdx === 0 && (isBold || text.endsWith(':') || !text.startsWith('•'))) {
+                        detectedTitle = text;
+                    } else {
+                        lines.push(text.startsWith('•') ? text : (`• ${text}`));
+                    }
+                }
+
+                detailedTerms.push({
+                    sNo: sNoRaw,
+                    title: detectedTitle || `Clause ${sNoRaw}`,
+                    content: lines.join('\n')
+                });
+            }
+        }
+
+        // Fallback: If no tables were detected, check if paragraphs contain numbered clauses (e.g. 1. or 1))
+        if (detailedTerms.length === 0 && docPages.length > 0) {
+            const allDocLines = docPages.join('\n').split('\n').map(l => l.trim()).filter(Boolean);
+            let currentClause = null;
+            for (const line of allDocLines) {
+                const numMatch = line.match(/^(\d+)[\.\)]\s*(.*)/);
+                if (numMatch) {
+                    if (currentClause) detailedTerms.push(currentClause);
+                    currentClause = {
+                        sNo: numMatch[1],
+                        title: numMatch[2] || `Clause ${numMatch[1]}`,
+                        content: ''
+                    };
+                } else if (currentClause) {
+                    const bulletLine = line.startsWith('•') ? line : (`• ${line}`);
+                    currentClause.content = currentClause.content ? `${currentClause.content}\n${bulletLine}` : bulletLine;
+                }
+            }
+            if (currentClause) detailedTerms.push(currentClause);
+        }
+    }
+
     return {
         headerImageBase64: mediaImages[0] || '',
         footerImageBase64: mediaImages.length > 1 ? mediaImages[mediaImages.length - 1] : '',
         headerTextLines: headerLines,
-        docPages
+        docPages,
+        detailedTerms
     };
 }
 
@@ -1589,7 +1826,7 @@ exports.getNextPoWoNumber = async (req, res) => {
 
 exports.uploadPoWoLetterhead = async (req, res) => {
     try {
-        const { type, fileName, fileBase64, termsPages, headerImageBase64, footerImageBase64, headerTextLines, defaultTermsTable } = req.body;
+        const { type, fileName, fileBase64, termsPages, detailedTerms, headerImageBase64, footerImageBase64, headerTextLines, defaultTermsTable } = req.body;
         const targetKey = String(type || 'PO').toUpperCase().includes('W') ? 'wo' : 'po';
         const cfg = readPoWoConfig();
 
@@ -1622,6 +1859,9 @@ exports.uploadPoWoLetterhead = async (req, res) => {
                     const pagesToUse = extracted.docPages.length > 1 ? extracted.docPages.slice(1) : extracted.docPages;
                     cfg[targetKey].termsPages = pagesToUse;
                 }
+                if (extracted.detailedTerms && extracted.detailedTerms.length > 0) {
+                    cfg[targetKey].detailedTerms = extracted.detailedTerms;
+                }
             } else if (ext === '.png' || ext === '.jpg' || ext === '.jpeg') {
                 const mime = ext === '.png' ? 'image/png' : 'image/jpeg';
                 cfg[targetKey].headerImageBase64 = `data:${mime};base64,${cleanBase64}`;
@@ -1630,6 +1870,9 @@ exports.uploadPoWoLetterhead = async (req, res) => {
 
         if (Array.isArray(termsPages) && termsPages.length > 0) {
             cfg[targetKey].termsPages = termsPages;
+        }
+        if (Array.isArray(detailedTerms) && detailedTerms.length > 0) {
+            cfg[targetKey].detailedTerms = detailedTerms;
         }
         if (headerImageBase64 !== undefined) {
             cfg[targetKey].headerImageBase64 = headerImageBase64;

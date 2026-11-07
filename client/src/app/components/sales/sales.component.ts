@@ -11,6 +11,9 @@ import { AuthService } from '../../services/auth.service';
 import { Project, ClientPayment, SiteExpense } from '../../models/project.model';
 import { SalesLead, LeadStatus, LeadHandler, OPPORTUNITY_STATUS_OPTIONS, OpportunityStatus } from '../../models/sales.model';
 import { InventoryService, GatePass, Indent, CartItem } from '../../services/inventory.service';
+import { CampaignService } from '../../services/campaign.service';
+import { ContactsService } from '../../services/contacts.service';
+import { Meeting, CallLog, TaskItem } from '../../models/contacts.model';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
@@ -22,12 +25,18 @@ export interface WeeklySalesRecord {
   awardedSitesCount: number;
   awardedValue: number;
   clientPaymentReceived: number;
+  callsCount: number;
+  meetingsCount: number;
+  tasksCount: number;
   poWoCount: number;
   gatePassCount: number;
   indentCount: number;
   cartCount: number;
   awardedProjectsList: Project[];
   paymentsList: ClientPayment[];
+  callsList: CallLog[];
+  meetingsList: Meeting[];
+  tasksList: TaskItem[];
   poWoList: SiteExpense[];
   gatePassList: GatePass[];
   indentList: Indent[];
@@ -47,6 +56,8 @@ export class SalesComponent implements OnInit, AfterViewInit, OnDestroy {
   private masterListService = inject(MasterListService);
   private sitePlanService = inject(SitePlanService);
   private officeService = inject(OfficeService);
+  private campaignService = inject(CampaignService);
+  private contactsService = inject(ContactsService);
   authService = inject(AuthService);
   private inventoryService = inject(InventoryService);
   private route = inject(ActivatedRoute);
@@ -78,9 +89,12 @@ export class SalesComponent implements OnInit, AfterViewInit, OnDestroy {
   dashboardSearchTerm: string = '';
   isWeeklyDetailModalOpen = false;
   weeklyDetailRecord: WeeklySalesRecord | null = null;
-  weeklyDetailActiveTab: 'awarded' | 'payments' | 'powo' | 'gatepass' | 'indent' | 'cart' = 'awarded';
+  weeklyDetailActiveTab: 'awarded' | 'payments' | 'calls' | 'meetings' | 'tasks' | 'powo' | 'gatepass' | 'indent' | 'cart' = 'awarded';
   dashboardProjects: Project[] = [];
   dashboardPayments: ClientPayment[] = [];
+  dashboardCalls: CallLog[] = [];
+  dashboardMeetings: Meeting[] = [];
+  dashboardTasks: TaskItem[] = [];
   dashboardExpenses: SiteExpense[] = [];
   dashboardGatePasses: GatePass[] = [];
   dashboardIndents: Indent[] = [];
@@ -196,6 +210,7 @@ export class SalesComponent implements OnInit, AfterViewInit, OnDestroy {
     });
     this.loadLeads();
     this.loadMasterListOptions();
+    this.loadCampaignSaleTypes();
     this.loadEngineers();
   }
 
@@ -338,15 +353,45 @@ export class SalesComponent implements OnInit, AfterViewInit, OnDestroy {
                             if (cartRes.success && cartRes.data) {
                               this.dashboardCartItems = cartRes.data;
                             }
-                            this.dashboardLoading = false;
-                            if (this.dashboardFromDate && this.dashboardToDate) {
-                              this.applyDashboardDateFilter();
-                            } else {
-                              this.weeklyRecords = [];
-                              this.selectedWeeklyRecord = null;
-                              this.dashboardOverallRecord = null;
-                            }
-                            this.cdr.markForCheck();
+                            this.contactsService.getCalls().subscribe({
+                              next: (callsRes) => {
+                                this.dashboardCalls = Array.isArray(callsRes) ? callsRes : [];
+                                this.contactsService.getMeetings().subscribe({
+                                  next: (meetingsRes) => {
+                                    this.dashboardMeetings = Array.isArray(meetingsRes) ? meetingsRes : [];
+                                    this.contactsService.getTasks().subscribe({
+                                      next: (tasksRes) => {
+                                        this.dashboardTasks = Array.isArray(tasksRes) ? tasksRes : [];
+                                        this.dashboardLoading = false;
+                                        if (this.dashboardFromDate && this.dashboardToDate) {
+                                          this.applyDashboardDateFilter();
+                                        } else {
+                                          this.weeklyRecords = [];
+                                          this.selectedWeeklyRecord = null;
+                                          this.dashboardOverallRecord = null;
+                                        }
+                                        this.cdr.markForCheck();
+                                      },
+                                      error: () => {
+                                        this.dashboardTasks = [];
+                                        this.dashboardLoading = false;
+                                        this.cdr.markForCheck();
+                                      }
+                                    });
+                                  },
+                                  error: () => {
+                                    this.dashboardMeetings = [];
+                                    this.dashboardLoading = false;
+                                    this.cdr.markForCheck();
+                                  }
+                                });
+                              },
+                              error: () => {
+                                this.dashboardCalls = [];
+                                this.dashboardLoading = false;
+                                this.cdr.markForCheck();
+                              }
+                            });
                           },
                           error: () => {
                             this.dashboardLoading = false;
@@ -500,6 +545,21 @@ export class SalesComponent implements OnInit, AfterViewInit, OnDestroy {
       });
       const clientPaymentReceived = paymentsInWeek.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
 
+      const callsInWeek = this.dashboardCalls.filter(c => {
+        const d = this.parseAnyDate(c.date || c.createdAt);
+        return d && d >= rangeStart && d <= rangeEnd;
+      });
+
+      const meetingsInWeek = this.dashboardMeetings.filter(m => {
+        const d = this.parseAnyDate(m.date || m.createdAt);
+        return d && d >= rangeStart && d <= rangeEnd;
+      });
+
+      const tasksInWeek = this.dashboardTasks.filter(t => {
+        const d = this.parseAnyDate(t.dueDate || t.createdAt);
+        return d && d >= rangeStart && d <= rangeEnd;
+      });
+
       const poWoInWeek = this.dashboardExpenses.filter(e => {
         if (!this.isPoWo(e.paymentThrough)) return false;
         const d = this.parseAnyDate(e.expenseDate || e.createdAt);
@@ -528,12 +588,18 @@ export class SalesComponent implements OnInit, AfterViewInit, OnDestroy {
         awardedSitesCount: awardedInWeek.length,
         awardedValue,
         clientPaymentReceived,
+        callsCount: callsInWeek.length,
+        meetingsCount: meetingsInWeek.length,
+        tasksCount: tasksInWeek.length,
         poWoCount: poWoInWeek.length,
         gatePassCount: gatePassInWeek.length,
         indentCount: indentInWeek.length,
         cartCount: cartInWeek.length,
         awardedProjectsList: awardedInWeek,
         paymentsList: paymentsInWeek,
+        callsList: callsInWeek,
+        meetingsList: meetingsInWeek,
+        tasksList: tasksInWeek,
         poWoList: poWoInWeek,
         gatePassList: gatePassInWeek,
         indentList: indentInWeek,
@@ -570,6 +636,21 @@ export class SalesComponent implements OnInit, AfterViewInit, OnDestroy {
         });
         const clientPaymentReceived = paymentsInWeek.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
 
+        const callsInWeek = this.dashboardCalls.filter(c => {
+          const d = this.parseAnyDate(c.date || c.createdAt);
+          return d && d >= currentStart && d <= currentEnd;
+        });
+
+        const meetingsInWeek = this.dashboardMeetings.filter(m => {
+          const d = this.parseAnyDate(m.date || m.createdAt);
+          return d && d >= currentStart && d <= currentEnd;
+        });
+
+        const tasksInWeek = this.dashboardTasks.filter(t => {
+          const d = this.parseAnyDate(t.dueDate || t.createdAt);
+          return d && d >= currentStart && d <= currentEnd;
+        });
+
         const poWoInWeek = this.dashboardExpenses.filter(e => {
           if (!this.isPoWo(e.paymentThrough)) return false;
           const d = this.parseAnyDate(e.expenseDate || e.createdAt);
@@ -598,12 +679,18 @@ export class SalesComponent implements OnInit, AfterViewInit, OnDestroy {
           awardedSitesCount: awardedInWeek.length,
           awardedValue,
           clientPaymentReceived,
+          callsCount: callsInWeek.length,
+          meetingsCount: meetingsInWeek.length,
+          tasksCount: tasksInWeek.length,
           poWoCount: poWoInWeek.length,
           gatePassCount: gatePassInWeek.length,
           indentCount: indentInWeek.length,
           cartCount: cartInWeek.length,
           awardedProjectsList: awardedInWeek,
           paymentsList: paymentsInWeek,
+          callsList: callsInWeek,
+          meetingsList: meetingsInWeek,
+          tasksList: tasksInWeek,
           poWoList: poWoInWeek,
           gatePassList: gatePassInWeek,
           indentList: indentInWeek,
@@ -621,6 +708,18 @@ export class SalesComponent implements OnInit, AfterViewInit, OnDestroy {
       });
       const allPayments = this.dashboardPayments.filter(p => {
         const d = this.parseAnyDate(p.paymentDate || p.createdAt);
+        return d && d >= rangeStart && d <= rangeEnd;
+      });
+      const allCalls = this.dashboardCalls.filter(c => {
+        const d = this.parseAnyDate(c.date || c.createdAt);
+        return d && d >= rangeStart && d <= rangeEnd;
+      });
+      const allMeetings = this.dashboardMeetings.filter(m => {
+        const d = this.parseAnyDate(m.date || m.createdAt);
+        return d && d >= rangeStart && d <= rangeEnd;
+      });
+      const allTasks = this.dashboardTasks.filter(t => {
+        const d = this.parseAnyDate(t.dueDate || t.createdAt);
         return d && d >= rangeStart && d <= rangeEnd;
       });
       const allPoWo = this.dashboardExpenses.filter(e => {
@@ -654,12 +753,18 @@ export class SalesComponent implements OnInit, AfterViewInit, OnDestroy {
         awardedSitesCount: allAwarded.length,
         awardedValue: allAwarded.reduce((sum, p) => sum + (Number(p.siteValue) || 0), 0),
         clientPaymentReceived: allPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0),
+        callsCount: allCalls.length,
+        meetingsCount: allMeetings.length,
+        tasksCount: allTasks.length,
         poWoCount: allPoWo.length,
         gatePassCount: allGatePass.length,
         indentCount: allIndent.length,
         cartCount: allCart.length,
         awardedProjectsList: allAwarded,
         paymentsList: allPayments,
+        callsList: allCalls,
+        meetingsList: allMeetings,
+        tasksList: allTasks,
         poWoList: allPoWo,
         gatePassList: allGatePass,
         indentList: allIndent,
@@ -678,7 +783,7 @@ export class SalesComponent implements OnInit, AfterViewInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  openWeeklyDetailModal(w: WeeklySalesRecord, tab: 'awarded' | 'payments' | 'powo' | 'gatepass' | 'indent' | 'cart' = 'awarded'): void {
+  openWeeklyDetailModal(w: WeeklySalesRecord, tab: 'awarded' | 'payments' | 'calls' | 'meetings' | 'tasks' | 'powo' | 'gatepass' | 'indent' | 'cart' = 'awarded'): void {
     this.selectedWeeklyRecord = w;
     this.weeklyDetailRecord = w;
     this.weeklyDetailActiveTab = tab;
@@ -719,7 +824,10 @@ export class SalesComponent implements OnInit, AfterViewInit, OnDestroy {
       w.awardedSitesCount,
       `Rs. ${w.awardedValue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
       `Rs. ${w.clientPaymentReceived.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-      w.poWoCount,
+      w.callsCount || 0,
+      w.meetingsCount || 0,
+      w.tasksCount || 0,
+      w.poWoCount || 0,
       w.gatePassCount || 0,
       w.indentCount || 0,
       w.cartCount || 0
@@ -727,31 +835,34 @@ export class SalesComponent implements OnInit, AfterViewInit, OnDestroy {
 
     autoTable(doc, {
       startY: 30,
-      head: [['#', 'Week Range', 'Awarded Sites', 'Awarded Value', 'Client Payment', 'PO/WO', 'Gatepass', 'Indents', 'Cart Orders']],
+      head: [['#', 'Week Range', 'Awarded Sites', 'Awarded Value', 'Client Payment', 'Calls', 'Meetings', 'Tasks', 'PO/WO', 'Gatepass', 'Indents', 'Cart Orders']],
       body: rows,
       theme: 'grid',
       headStyles: {
         fillColor: [15, 23, 42],
         textColor: [255, 255, 255],
         fontStyle: 'bold',
-        fontSize: 8.5
+        fontSize: 7.5
       },
       bodyStyles: {
-        fontSize: 8,
+        fontSize: 7.2,
         textColor: [30, 41, 59]
       },
       columnStyles: {
-        0: { cellWidth: 10, halign: 'center' },
-        1: { cellWidth: 55, fontStyle: 'bold', halign: 'center' },
-        2: { cellWidth: 28, halign: 'center' },
-        3: { cellWidth: 42, halign: 'right', textColor: [15, 118, 110], fontStyle: 'bold' },
-        4: { cellWidth: 45, halign: 'right', textColor: [21, 128, 61], fontStyle: 'bold' },
-        5: { cellWidth: 24, halign: 'center', textColor: [180, 83, 9] },
-        6: { cellWidth: 24, halign: 'center', textColor: [13, 148, 136] },
-        7: { cellWidth: 24, halign: 'center', textColor: [147, 51, 234] },
-        8: { cellWidth: 24, halign: 'center', textColor: [225, 29, 72] }
+        0: { cellWidth: 8, halign: 'center' },
+        1: { cellWidth: 42, fontStyle: 'bold', halign: 'center' },
+        2: { cellWidth: 22, halign: 'center' },
+        3: { cellWidth: 32, halign: 'right', textColor: [15, 118, 110], fontStyle: 'bold' },
+        4: { cellWidth: 35, halign: 'right', textColor: [21, 128, 61], fontStyle: 'bold' },
+        5: { cellWidth: 16, halign: 'center', textColor: [99, 102, 241] },
+        6: { cellWidth: 18, halign: 'center', textColor: [2, 132, 199] },
+        7: { cellWidth: 16, halign: 'center', textColor: [217, 119, 6] },
+        8: { cellWidth: 18, halign: 'center', textColor: [180, 83, 9] },
+        9: { cellWidth: 18, halign: 'center', textColor: [13, 148, 136] },
+        10: { cellWidth: 18, halign: 'center', textColor: [147, 51, 234] },
+        11: { cellWidth: 18, halign: 'center', textColor: [225, 29, 72] }
       },
-      margin: { left: 10, right: 10 }
+      margin: { left: 8, right: 8 }
     });
 
     doc.save(`Weekly_Sales_Performance_${new Date().toISOString().slice(0, 10)}.pdf`);
@@ -763,6 +874,7 @@ export class SalesComponent implements OnInit, AfterViewInit, OnDestroy {
     const cached = this.salesService.getCachedLeads();
     if (cached && cached.length > 0) {
       this.allLeads = cached.map(l => ({ ...l, siteCategory: this.normalizeSiteCategory(l.siteCategory) }));
+      this.ensureExistingSaleTypesInOptions();
       this.loading = false;
       this.updateTableWidth();
     } else {
@@ -774,6 +886,7 @@ export class SalesComponent implements OnInit, AfterViewInit, OnDestroy {
       next: (res) => {
         if (res.success && res.data) {
           this.allLeads = res.data.map(l => ({ ...l, siteCategory: this.normalizeSiteCategory(l.siteCategory) }));
+          this.ensureExistingSaleTypesInOptions();
         }
         this.loading = false;
         this.updateTableWidth();
@@ -974,6 +1087,9 @@ export class SalesComponent implements OnInit, AfterViewInit, OnDestroy {
       this.leadForm.systemType = this.getDefaultSystemType();
     }
     this.leadForm.siteCategory = this.normalizeSiteCategory(this.leadForm.siteCategory);
+    if (this.leadForm.saleType && !this.saleTypeOptions.includes(this.leadForm.saleType)) {
+      this.saleTypeOptions.push(this.leadForm.saleType);
+    }
     this.isEditModalOpen = true;
     this.cdr.markForCheck();
   }
@@ -1257,6 +1373,9 @@ export class SalesComponent implements OnInit, AfterViewInit, OnDestroy {
     this.awardProjectForm.systemType = lead.systemType || this.getDefaultSystemType();
     this.awardProjectForm.clientType = lead.clientType || 'Individual';
     this.awardProjectForm.saleType = lead.saleType || 'B2C';
+    if (this.awardProjectForm.saleType && !this.saleTypeOptions.includes(this.awardProjectForm.saleType)) {
+      this.saleTypeOptions.push(this.awardProjectForm.saleType);
+    }
 
     // Fetch existing projects to calculate the next SP ID (e.g., if ends in 418, next creates 419)
     this.projectService.getProjects().subscribe({
@@ -1393,6 +1512,7 @@ export class SalesComponent implements OnInit, AfterViewInit, OnDestroy {
           };
           this.masterSiteTypes = findItems('Site_Type', this.masterSiteTypes);
           this.saleTypeOptions = findItems('Sale_Type', this.saleTypeOptions);
+          this.loadCampaignSaleTypes();
           this.masterClientTypes = findItems('Client_Type', this.masterClientTypes);
           this.masterSystemTypes = findItems('System_Type', findItems('Sys_Type', this.masterSystemTypes)).map(s => {
             const norm = (s || '').toLowerCase().replace(/[\s_-]+/g, '');
@@ -1425,6 +1545,42 @@ export class SalesComponent implements OnInit, AfterViewInit, OnDestroy {
         }
       }
     });
+  }
+
+  loadCampaignSaleTypes(): void {
+    this.campaignService.getCampaigns().subscribe({
+      next: (res) => {
+        if (res.success && res.data) {
+          const cNames = res.data.map(c => c.campaignName?.trim()).filter(Boolean);
+          for (const name of cNames) {
+            if (!this.saleTypeOptions.includes(name)) {
+              this.saleTypeOptions.push(name);
+            }
+          }
+          this.ensureExistingSaleTypesInOptions();
+          this.cdr.markForCheck();
+        }
+      },
+      error: () => {
+        this.ensureExistingSaleTypesInOptions();
+      }
+    });
+  }
+
+  ensureExistingSaleTypesInOptions(): void {
+    if (this.allLeads && this.allLeads.length > 0) {
+      for (const l of this.allLeads) {
+        if (l.saleType && !this.saleTypeOptions.includes(l.saleType)) {
+          this.saleTypeOptions.push(l.saleType);
+        }
+      }
+    }
+    if (this.awardProjectForm?.saleType && !this.saleTypeOptions.includes(this.awardProjectForm.saleType)) {
+      this.saleTypeOptions.push(this.awardProjectForm.saleType);
+    }
+    if (this.leadForm?.saleType && !this.saleTypeOptions.includes(this.leadForm.saleType)) {
+      this.saleTypeOptions.push(this.leadForm.saleType);
+    }
   }
 
   loadEngineers(): void {

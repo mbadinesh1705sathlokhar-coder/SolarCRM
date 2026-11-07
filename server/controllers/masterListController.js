@@ -1,4 +1,5 @@
 const { MasterList, MasterListItem } = require('../models/MasterList');
+const { OfficeVendor } = require('../models/OfficeVendor');
 
 // GET all master lists with items
 async function getAllLists(req, res) {
@@ -113,6 +114,19 @@ async function createList(req, res) {
 
             if (itemRows.length > 0) {
                 await MasterListItem.bulkCreate(itemRows);
+
+                if (cleanTitle.toLowerCase() === 'vendors') {
+                    for (const r of itemRows) {
+                        try {
+                            await OfficeVendor.findOrCreate({
+                                where: { vendorName: r.itemValue },
+                                defaults: { vendorName: r.itemValue }
+                            });
+                        } catch (vErr) {
+                            // ignore duplicate constraint error
+                        }
+                    }
+                }
             }
         }
 
@@ -168,6 +182,19 @@ async function updateList(req, res) {
 
             if (itemRows.length > 0) {
                 await MasterListItem.bulkCreate(itemRows);
+
+                if (list.title.toLowerCase() === 'vendors') {
+                    for (const r of itemRows) {
+                        try {
+                            await OfficeVendor.findOrCreate({
+                                where: { vendorName: r.itemValue },
+                                defaults: { vendorName: r.itemValue }
+                            });
+                        } catch (vErr) {
+                            // ignore duplicate constraint error
+                        }
+                    }
+                }
             }
         }
 

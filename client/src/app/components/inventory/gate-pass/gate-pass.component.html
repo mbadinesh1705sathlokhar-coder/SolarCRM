@@ -312,29 +312,54 @@
                 </div>
               </div>
 
-              <!-- Linked Client PO / WO No. -->
+              <!-- Linked PO / WO No. (Prompted / Required for expense mapping) -->
               <div class="col-md-4">
                 <label class="form-label small fw-bold text-dark mb-1 d-flex justify-content-between align-items-center">
-                  <span>PO no.</span>
+                  <span>PO No. / Order Ref <span class="text-danger">*</span></span>
                   <span *ngIf="clientPosList.length > 0" class="badge bg-primary-subtle text-primary border border-primary-subtle font-mono" style="font-size: 0.68rem;">
-                    {{ clientPosList.length }} PO(s) found
+                    {{ clientPosList.length }} PO(s) available
+                  </span>
+                </label>
+                <input type="text"
+                       class="form-control form-control-sm font-mono shadow-sm fw-semibold"
+                       placeholder="Select or enter PO no. (e.g. SOLAR/SWH/150)..."
+                       list="gpHeaderClientPosList"
+                       [(ngModel)]="passForm.poWoNo"
+                       (ngModelChange)="onHeaderPoSelect($event)"
+                       name="headerPoWoNo"
+                       required>
+                <div class="text-muted mt-1" style="font-size: 0.72rem;">
+                  Maps with Warehouse/Client PO. Reflects in Client Expenses Ledger.
+                </div>
+              </div>
+
+              <!-- Linked Invoice No. (Optional) -->
+              <div class="col-md-4">
+                <label class="form-label small fw-bold text-dark mb-1 d-flex justify-content-between align-items-center">
+                  <span>Invoice No.</span>
+                  <span class="badge bg-secondary-subtle text-secondary border font-mono" style="font-size: 0.65rem;">
+                    Optional
                   </span>
                 </label>
                 <input type="text"
                        class="form-control form-control-sm font-mono shadow-sm"
-                       placeholder="Select or enter PO no..."
-                       list="gpHeaderClientPosList"
-                       [(ngModel)]="passForm.poWoNo"
-                       (ngModelChange)="onHeaderPoSelect($event)"
-                       name="headerPoWoNo">
-                <div *ngIf="clientPosList.length > 0" class="text-muted mt-1" style="font-size: 0.72rem;">
-                  Links to client expense PO & prevents duplicate expenses.
+                       placeholder="Enter invoice no. (Optional)..."
+                       list="gpInwardInvoicesList"
+                       [(ngModel)]="passForm.invoiceNo"
+                       (ngModelChange)="onHeaderInvoiceChange($event)"
+                       name="headerInvoiceNo">
+                <div class="text-muted mt-1" style="font-size: 0.72rem;">
+                  Optional supplier / tax invoice number.
                 </div>
               </div>
 
-              <div class="col-md-8">
+              <!-- Description / Remarks -->
+              <div class="col-md-4">
                 <label class="form-label small fw-bold text-dark mb-1">Description / Remarks</label>
-                <input type="text" class="form-control form-control-sm shadow-sm" placeholder="e.g. Dispatched via vehicle TN-05-AB-1234 with driver Mr. Ramesh" [(ngModel)]="passForm.remarks" name="remarks">
+                <input type="text" class="form-control form-control-sm shadow-sm" placeholder="e.g. Dispatched via vehicle with driver Mr. Ramesh" [(ngModel)]="passForm.remarks" name="remarks">
+                <div class="text-muted mt-1" style="font-size: 0.72rem;">
+                  Transport or vehicle dispatch remarks.
+                </div>
               </div>
             </div>
           </div>
@@ -667,7 +692,7 @@
                     <td class="text-center font-mono text-muted">{{ idx + 1 }}</td>
                     <td class="font-mono text-nowrap small text-muted">{{ formatDate(it.dispatchDate || selectedGatePassForView.gatePassDate) }}</td>
                     <td class="font-mono text-nowrap small text-primary fw-semibold">{{ it.poWoNo || selectedGatePassForView.poWoNo || '—' }}</td>
-                    <td class="font-mono text-nowrap small text-dark">{{ it.invoiceNo || '—' }}</td>
+                    <td class="font-mono text-nowrap small text-dark">{{ it.invoiceNo || selectedGatePassForView.invoiceNo || '—' }}</td>
                     <td class="fw-medium text-dark">{{ cleanMaterialName(it.materialName) }}</td>
                     <td class="text-center"><span class="badge bg-light text-dark border">{{ it.unit || 'Nos' }}</span></td>
                     <td class="text-center font-mono fw-semibold">{{ it.quantity }}</td>
@@ -690,7 +715,7 @@
                     <td class="text-center font-mono text-muted">1</td>
                     <td class="font-mono text-nowrap small text-muted">{{ formatDate(selectedGatePassForView.gatePassDate) }}</td>
                     <td class="font-mono text-nowrap small text-primary fw-semibold">{{ selectedGatePassForView.poWoNo || '—' }}</td>
-                    <td class="font-mono text-nowrap small text-muted">—</td>
+                    <td class="font-mono text-nowrap small text-muted">{{ selectedGatePassForView.invoiceNo || '—' }}</td>
                     <td class="fw-medium text-dark">{{ cleanDescription(selectedGatePassForView.descriptions) }}</td>
                     <td class="text-center"><span class="badge bg-light text-dark border">{{ selectedGatePassForView.unit }}</span></td>
                     <td class="text-center font-mono fw-semibold">{{ selectedGatePassForView.quantity }}</td>
@@ -733,16 +758,16 @@
   </div>
 </div>
 
-<!-- Datalist for Client PO / WO suggestions in Gate Pass -->
+<!-- Datalist for Client & Warehouse PO / WO suggestions in Gate Pass -->
 <datalist id="gpHeaderClientPosList">
   <option *ngFor="let po of clientPosList" [value]="po.poWoNo">
-    {{ po.poWoNo }} - {{ po.purpose }} (₹ {{ po.amount | number:'1.2-2' }}) [{{ po.claimStatus }}]
+    {{ po.poWoNo }} - {{ po.purpose }} (₹ {{ po.amount | number:'1.2-2' }}) [{{ po.isWarehouse ? 'Warehouse PO' : (po.claimStatus || 'Client PO') }}]
   </option>
 </datalist>
 
 <datalist id="gpClientPosList">
   <option *ngFor="let po of clientPosList" [value]="po.poWoNo">
-    {{ po.poWoNo }} - {{ po.purpose }} (₹ {{ po.amount | number:'1.2-2' }}) [{{ po.claimStatus }}]
+    {{ po.poWoNo }} - {{ po.purpose }} (₹ {{ po.amount | number:'1.2-2' }}) [{{ po.isWarehouse ? 'Warehouse PO' : (po.claimStatus || 'Client PO') }}]
   </option>
 </datalist>
 

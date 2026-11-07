@@ -59,6 +59,24 @@
     </div>
   </div>
 
+  <!-- View Mode Switcher -->
+  <div class="d-flex align-items-center justify-content-between mb-3">
+    <div class="btn-group shadow-xs p-1 bg-white border rounded-3" role="group">
+      <button type="button" class="btn btn-sm px-3.5 py-1.5 fw-bold rounded-2 transition-all d-inline-flex align-items-center gap-2"
+        [ngClass]="activeViewMode === 'transactions' ? 'btn-primary shadow-sm text-white' : 'btn-light text-secondary border-0'"
+        (click)="activeViewMode = 'transactions'">
+        <i class="bi bi-receipt-cutoff"></i>
+        <span>Ledger Transactions ({{ payments.length }})</span>
+      </button>
+      <button type="button" class="btn btn-sm px-3.5 py-1.5 fw-bold rounded-2 transition-all d-inline-flex align-items-center gap-2"
+        [ngClass]="activeViewMode === 'clients' ? 'btn-primary shadow-sm text-white' : 'btn-light text-secondary border-0'"
+        (click)="activeViewMode = 'clients'">
+        <i class="bi bi-people-fill"></i>
+        <span>Client Summary ({{ totalClientsCount }})</span>
+      </button>
+    </div>
+  </div>
+
   <!-- Filters & Search Toolbar -->
   <div class="card border-0 shadow-sm mb-4">
     <div class="card-body p-3">
@@ -69,26 +87,37 @@
             <span class="input-group-text bg-white border-end-0 text-muted">
               <i class="bi bi-search"></i>
             </span>
-            <input type="text" class="form-control border-start-0 ps-0" placeholder="Search by Site ID, Client Name, Location, Order By..." [(ngModel)]="searchQuery" (input)="onSearchChange()">
+            <input type="text" class="form-control border-start-0 ps-0"
+              [placeholder]="activeViewMode === 'transactions' ? 'Search by Site ID, Client Name, Remarks, Payment Mode...' : 'Search by Site ID, Client Name, Location, Order By...'"
+              [(ngModel)]="searchQuery" (input)="onSearchChange()">
           </div>
         </div>
 
-        <!-- Engineer Filter -->
-        <div style="min-width: 200px;">
-          <select class="form-select" [(ngModel)]="orderByFilter" (change)="onOrderByFilterChange()">
-            <option value="All">All Engineers</option>
-            <option *ngFor="let opt of orderByOptions" [value]="opt">{{ opt }}</option>
+        <!-- Filter for Transactions View: Payment Mode -->
+        <div *ngIf="activeViewMode === 'transactions'" style="min-width: 200px;">
+          <select class="form-select" [(ngModel)]="paymentModeFilter" (change)="onPaymentModeFilterChange()">
+            <option value="All">All Payment Modes</option>
+            <option *ngFor="let opt of uniquePaymentModes" [value]="opt">{{ opt }}</option>
           </select>
         </div>
 
-        <!-- Due Filter -->
-        <div style="min-width: 210px;">
-          <select class="form-select" [(ngModel)]="dueFilter" (change)="onDueFilterChange()">
-            <option value="All">All Clients ({{ totalClientsCount }})</option>
-            <option value="HasDue">Pending Due Recovery</option>
-            <option value="Paid">Fully Paid (Due = ₹0)</option>
-          </select>
-        </div>
+        <!-- Filters for Clients View: Engineer & Due Filter -->
+        <ng-container *ngIf="activeViewMode === 'clients'">
+          <div style="min-width: 200px;">
+            <select class="form-select" [(ngModel)]="orderByFilter" (change)="onOrderByFilterChange()">
+              <option value="All">All Engineers</option>
+              <option *ngFor="let opt of orderByOptions" [value]="opt">{{ opt }}</option>
+            </select>
+          </div>
+
+          <div style="min-width: 210px;">
+            <select class="form-select" [(ngModel)]="dueFilter" (change)="onDueFilterChange()">
+              <option value="All">All Clients ({{ totalClientsCount }})</option>
+              <option value="HasDue">Pending Due Recovery</option>
+              <option value="Paid">Fully Paid (Due = ₹0)</option>
+            </select>
+          </div>
+        </ng-container>
 
         <!-- Excel Upload & Export PDF button & Record counter text -->
         <div class="d-flex align-items-center gap-2 ms-auto text-nowrap">
@@ -112,91 +141,182 @@
     </div>
   </div>
 
-  <!-- Data Table Container: Unique Clients (No Duplicates, Max 115 rows) -->
+  <!-- Data Table Container -->
   <div class="card border-0 shadow-sm">
-    <!-- Top Horizontal Scrollbar (Synchronized with Table Scroll) -->
-    <div class="top-scrollbar-track" #topScrollWrapper (scroll)="onTopScroll()" [style.display]="tableScrollWidth > tableClientWidth ? 'block' : 'none'">
-      <div class="top-scrollbar-thumb-shim" [style.width.px]="tableScrollWidth"></div>
-    </div>
-
-    <div class="table-responsive" #tableWrapper (scroll)="onTableScroll()">
-      <table class="table table-hover align-middle mb-0 custom-table" #dataTableEl>
-        <thead class="table-light text-uppercase fs-8 text-secondary">
+    <!-- 1. TRANSACTIONS VIEW (Matches Screenshot 2: Date, Client / Site Name, Site ID, Payment Mode, Remarks, Payment Received) -->
+    <div *ngIf="activeViewMode === 'transactions'" class="table-responsive">
+      <table class="table table-hover align-middle mb-0 custom-table">
+        <thead class="transactions-thead">
           <tr>
-            <th class="cursor-pointer user-select-none text-nowrap" (click)="toggleSiteIdSort()" title="Click to sort Site ID: Big to Small / Small to Big" style="min-width: 120px; cursor: pointer;">
+            <th style="width: 130px; cursor: pointer;" (click)="togglePaymentDateSort()" title="Click to sort by date">
               <div class="d-inline-flex align-items-center gap-1.5">
-                <span>Site ID</span>
-                <i class="bi fs-7" [ngClass]="siteIdSortDirection === 'desc' ? 'bi-sort-numeric-down-alt text-primary fw-bold' : 'bi-sort-numeric-down text-primary fw-bold'"></i>
+                <span>Date</span>
+                <i class="bi" [ngClass]="paymentDateSortDirection === 'desc' ? 'bi-sort-down' : 'bi-sort-up'"></i>
               </div>
             </th>
-            <th style="min-width: 240px;">Client Name</th>
-            <th style="min-width: 140px;">Location</th>
-            <th class="text-end" style="min-width: 140px;">Site Value</th>
-            <th class="text-end" style="min-width: 150px;">Payment Received</th>
-            <th class="text-end" style="min-width: 150px;">Due Amount</th>
-            <th class="text-center" style="min-width: 110px;">Status</th>
+            <th style="min-width: 280px;">Client / Site Name</th>
+            <th style="width: 110px;">Site ID</th>
+            <th style="width: 190px;">Payment Mode</th>
+            <th style="min-width: 220px;">Remarks</th>
+            <th class="text-end" style="width: 180px;">Payment Received</th>
+            <th class="text-center" style="width: 100px;">Actions</th>
           </tr>
         </thead>
         <tbody>
           <tr *ngIf="loading">
             <td colspan="7" class="text-center py-5">
               <div class="spinner-border text-primary spinner-border-sm me-2" role="status"></div>
-              <span class="text-muted">Loading clients payment ledger...</span>
+              <span class="text-muted">Loading payments...</span>
             </td>
           </tr>
-          <tr *ngIf="!loading && filteredClients.length === 0">
+          <tr *ngIf="!loading && filteredPayments.length === 0">
             <td colspan="7" class="text-center py-5 text-muted">
-              <i class="bi bi-folder-x fs-2 d-block mb-2 text-secondary"></i>
-              No clients found matching filters.
+              <i class="bi bi-receipt fs-2 d-block mb-2 text-secondary"></i>
+              No payment transactions found matching filters.
             </td>
           </tr>
-          <tr *ngFor="let c of paginatedClients; let i = index" class="cursor-pointer" (click)="openClientPaymentModal(c.siteId)" title="Click to view full payment history and manage installments for this client">
-            <td>
-              <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-mono fw-bold">{{ c.siteId }}</span>
+          <tr *ngFor="let p of paginatedPayments; let i = index">
+            <td class="fw-semibold text-dark font-mono small">
+              {{ toDisplayDate(p.formattedDate || p.paymentDate) }}
             </td>
-            <td class="text-dark fw-bold">
-              <a href="javascript:void(0)" class="text-decoration-none text-dark hover-primary" (click)="openClientPaymentModal(c.siteId)">
-                <i class="bi bi-person-fill text-teal me-1"></i>{{ formatClientName(c.clientName) }}
+            <td class="text-dark fw-semibold">
+              <span class="text-truncate d-inline-block" style="max-width: 340px;" [title]="p.clientSiteName || p.clientName">
+                {{ p.clientSiteName || p.clientName }}
+              </span>
+            </td>
+            <td>
+              <a href="javascript:void(0)" (click)="openClientPaymentModal(p.siteId)" class="badge bg-primary-subtle text-primary border border-primary-subtle font-mono fw-bold text-decoration-none" [title]="'View all payments for ' + p.siteId">
+                {{ p.siteId }}
               </a>
-              <div class="small text-muted fw-normal" style="font-size: 0.72rem;">{{ formatCapacity(c.siteCapacity) }} &bull; {{ c.siteType }}</div>
+            </td>
+            <td>
+              <span class="badge bg-light text-dark border small fw-normal">{{ p.paymentMode || 'Bank Transfer / NEFT' }}</span>
             </td>
             <td class="text-secondary small">
-              <i class="bi bi-geo-alt me-1 text-muted"></i>{{ c.location || 'Chennai' }}
-            </td>
-            <td class="text-end font-mono text-dark fw-semibold">
-              ₹ {{ c.siteValue | number:'1.2-2' }}
+              <span class="text-truncate d-inline-block" style="max-width: 240px;" [title]="p.remarks">
+                {{ p.remarks || '-' }}
+              </span>
             </td>
             <td class="text-end fw-bold text-success font-mono fs-7">
-              ₹ {{ c.received | number:'1.2-2' }}
-            </td>
-            <td class="text-end fw-bold font-mono fs-7" [ngClass]="!isFullyPaid(c) ? 'text-danger' : 'text-muted'">
-              ₹ {{ isFullyPaid(c) ? 0 : (c.due | number:'1.2-2') }}
+              ₹ {{ (p.amount || 0) | number:'1.2-2' }}
             </td>
             <td class="text-center">
-              <span class="badge" [ngClass]="isFullyPaid(c) ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-warning-subtle text-warning-emphasis border border-warning-subtle'">
-                {{ isFullyPaid(c) ? 'Fully Paid' : 'Due Recoverable' }}
-              </span>
+              <div class="d-inline-flex align-items-center gap-1.5">
+                <button *ngIf="canEdit()" class="btn btn-sm btn-outline-primary p-1 px-1.5" (click)="startEditPastRecord(p)" title="Edit Payment">
+                  <i class="bi bi-pencil-fill" style="font-size: 0.75rem;"></i>
+                </button>
+                <button *ngIf="canDelete()" class="btn btn-sm btn-outline-danger p-1 px-1.5" (click)="deleteClientPaymentRow(p)" title="Delete Payment">
+                  <i class="bi bi-trash-fill" style="font-size: 0.75rem;"></i>
+                </button>
+              </div>
             </td>
           </tr>
         </tbody>
       </table>
     </div>
 
-    <!-- Pagination for Unique Clients -->
-    <div class="card-footer bg-white border-top py-3 d-flex justify-content-between align-items-center" *ngIf="totalPages > 1">
-      <span class="text-muted small">Page {{ currentPage }} of {{ totalPages }} ({{ filteredClients.length }} total clients)</span>
+    <!-- Pagination for Transactions View -->
+    <div class="card-footer bg-white border-top py-3 d-flex justify-content-between align-items-center" *ngIf="activeViewMode === 'transactions' && totalPaymentPages > 1">
+      <span class="text-muted small">Page {{ paymentCurrentPage }} of {{ totalPaymentPages }} ({{ filteredPayments.length }} payment transactions)</span>
       <ul class="pagination pagination-sm mb-0">
-        <li class="page-item" [class.disabled]="currentPage === 1">
-          <button class="page-link" (click)="changePage(currentPage - 1)">Previous</button>
+        <li class="page-item" [class.disabled]="paymentCurrentPage === 1">
+          <button class="page-link" (click)="changePaymentPage(paymentCurrentPage - 1)">Previous</button>
         </li>
-        <li class="page-item" *ngFor="let p of [].constructor(totalPages); let idx = index" [class.active]="currentPage === idx + 1">
-          <button class="page-link" (click)="changePage(idx + 1)">{{ idx + 1 }}</button>
+        <li class="page-item" *ngFor="let p of [].constructor(totalPaymentPages); let idx = index" [class.active]="paymentCurrentPage === idx + 1" [hidden]="idx + 1 < paymentCurrentPage - 3 || idx + 1 > paymentCurrentPage + 3">
+          <button class="page-link" (click)="changePaymentPage(idx + 1)">{{ idx + 1 }}</button>
         </li>
-        <li class="page-item" [class.disabled]="currentPage === totalPages">
-          <button class="page-link" (click)="changePage(currentPage + 1)">Next</button>
+        <li class="page-item" [class.disabled]="paymentCurrentPage === totalPaymentPages">
+          <button class="page-link" (click)="changePaymentPage(paymentCurrentPage + 1)">Next</button>
         </li>
       </ul>
     </div>
+
+    <!-- 2. CLIENT SUMMARY VIEW (Matches Screenshot 1: Site ID, Client Name, Location, Site Value, Payment Received, Due Amount, Status) -->
+    <ng-container *ngIf="activeViewMode === 'clients'">
+      <!-- Top Horizontal Scrollbar (Synchronized with Table Scroll) -->
+      <div class="top-scrollbar-track" #topScrollWrapper (scroll)="onTopScroll()" [style.display]="tableScrollWidth > tableClientWidth ? 'block' : 'none'">
+        <div class="top-scrollbar-thumb-shim" [style.width.px]="tableScrollWidth"></div>
+      </div>
+
+      <div class="table-responsive" #tableWrapper (scroll)="onTableScroll()">
+        <table class="table table-hover align-middle mb-0 custom-table" #dataTableEl>
+          <thead class="table-light text-uppercase fs-8 text-secondary">
+            <tr>
+              <th class="cursor-pointer user-select-none text-nowrap" (click)="toggleSiteIdSort()" title="Click to sort Site ID: Big to Small / Small to Big" style="min-width: 120px; cursor: pointer;">
+                <div class="d-inline-flex align-items-center gap-1.5">
+                  <span>Site ID</span>
+                  <i class="bi fs-7" [ngClass]="siteIdSortDirection === 'desc' ? 'bi-sort-numeric-down-alt text-primary fw-bold' : 'bi-sort-numeric-down text-primary fw-bold'"></i>
+                </div>
+              </th>
+              <th style="min-width: 240px;">Client Name</th>
+              <th style="min-width: 140px;">Location</th>
+              <th class="text-end" style="min-width: 140px;">Site Value</th>
+              <th class="text-end" style="min-width: 150px;">Payment Received</th>
+              <th class="text-end" style="min-width: 150px;">Due Amount</th>
+              <th class="text-center" style="min-width: 110px;">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngIf="loading">
+              <td colspan="7" class="text-center py-5">
+                <div class="spinner-border text-primary spinner-border-sm me-2" role="status"></div>
+                <span class="text-muted">Loading clients payment ledger...</span>
+              </td>
+            </tr>
+            <tr *ngIf="!loading && filteredClients.length === 0">
+              <td colspan="7" class="text-center py-5 text-muted">
+                <i class="bi bi-folder-x fs-2 d-block mb-2 text-secondary"></i>
+                No clients found matching filters.
+              </td>
+            </tr>
+            <tr *ngFor="let c of paginatedClients; let i = index" class="cursor-pointer" (click)="openClientPaymentModal(c.siteId)" title="Click to view full payment history and manage installments for this client">
+              <td>
+                <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-mono fw-bold">{{ c.siteId }}</span>
+              </td>
+              <td class="text-dark fw-bold">
+                <a href="javascript:void(0)" class="text-decoration-none text-dark hover-primary" (click)="openClientPaymentModal(c.siteId)">
+                  <i class="bi bi-person-fill text-teal me-1"></i>{{ formatClientName(c.clientName) }}
+                </a>
+                <div class="small text-muted fw-normal" style="font-size: 0.72rem;">{{ formatCapacity(c.siteCapacity) }} &bull; {{ c.siteType }}</div>
+              </td>
+              <td class="text-secondary small">
+                <i class="bi bi-geo-alt me-1 text-muted"></i>{{ c.location || 'Chennai' }}
+              </td>
+              <td class="text-end font-mono text-dark fw-semibold">
+                ₹ {{ c.siteValue | number:'1.2-2' }}
+              </td>
+              <td class="text-end fw-bold text-success font-mono fs-7">
+                ₹ {{ (c.received || 0) | number:'1.2-2' }}
+              </td>
+              <td class="text-end fw-bold font-mono fs-7" [ngClass]="!isFullyPaid(c) ? 'text-danger' : 'text-muted'">
+                ₹ {{ isFullyPaid(c) ? 0 : (c.due | number:'1.2-2') }}
+              </td>
+              <td class="text-center">
+                <span class="badge" [ngClass]="isFullyPaid(c) ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-warning-subtle text-warning-emphasis border border-warning-subtle'">
+                  {{ isFullyPaid(c) ? 'Fully Paid' : 'Due Recoverable' }}
+                </span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Pagination for Unique Clients -->
+      <div class="card-footer bg-white border-top py-3 d-flex justify-content-between align-items-center" *ngIf="totalPages > 1">
+        <span class="text-muted small">Page {{ currentPage }} of {{ totalPages }} ({{ filteredClients.length }} total clients)</span>
+        <ul class="pagination pagination-sm mb-0">
+          <li class="page-item" [class.disabled]="currentPage === 1">
+            <button class="page-link" (click)="changePage(currentPage - 1)">Previous</button>
+          </li>
+          <li class="page-item" *ngFor="let p of [].constructor(totalPages); let idx = index" [class.active]="currentPage === idx + 1">
+            <button class="page-link" (click)="changePage(idx + 1)">{{ idx + 1 }}</button>
+          </li>
+          <li class="page-item" [class.disabled]="currentPage === totalPages">
+            <button class="page-link" (click)="changePage(currentPage + 1)">Next</button>
+          </li>
+        </ul>
+      </div>
+    </ng-container>
   </div>
 
   <!-- ========================================================================= -->

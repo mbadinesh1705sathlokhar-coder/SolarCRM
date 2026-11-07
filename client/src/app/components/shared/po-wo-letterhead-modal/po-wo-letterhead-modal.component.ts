@@ -19,6 +19,12 @@ export interface PoWoLineItem {
   amount: number;
 }
 
+export interface PoWoDetailedClause {
+  sNo: string | number;
+  title: string;
+  content: string;
+}
+
 export interface PoWoTermRow {
   label: string;
   value: string;
@@ -30,6 +36,8 @@ export interface PoWoTermRow {
   imports: [CommonModule, FormsModule],
   template: `
     <div class="modal fade show d-block po-wo-backdrop" *ngIf="isOpen" tabindex="-1" role="dialog">
+      <!-- Hidden file input for permanent Word (.docx) Terms upload -->
+      <input type="file" #wordTermsInput accept=".docx,.doc" (change)="onLetterheadFileSelected($event)" class="d-none">
       <div class="modal-dialog modal-dialog-centered modal-xl po-wo-dialog" role="document">
         <div class="modal-content border-0 shadow-2xl rounded-4 overflow-hidden">
 
@@ -54,6 +62,13 @@ export interface PoWoTermRow {
             </div>
 
             <div class="d-flex align-items-center gap-2">
+              <!-- Word Upload Button -->
+              <button type="button" class="btn btn-sm btn-outline-light fw-semibold me-2"
+                      (click)="wordTermsInput.click()"
+                      title="Upload Word (.docx) document to update Terms & Conditions permanently">
+                <i class="bi bi-file-earmark-word text-warning me-1"></i>Upload Terms (.docx)
+              </button>
+
               <!-- Switch PO / WO -->
               <div class="btn-group btn-group-sm me-2" role="group">
                 <button type="button" class="btn fw-bold"
@@ -386,7 +401,7 @@ export interface PoWoTermRow {
 
                       <!-- SUB TOTAL / CGST / SGST / GRAND TOTAL ROWS (Non-editable, auto-calculated) -->
                       <tr>
-                        <td colspan="2" [attr.rowspan]="isMixedGst ? 6 : 4" class="align-bottom px-2.5 py-1.5 border-end">
+                        <td colspan="2" [attr.rowspan]="isMixedGst ? 7 : 5" class="align-bottom px-2.5 py-1.5 border-end">
                           <div class="d-flex justify-content-between align-items-center">
                             <span class="fw-bold" style="font-size: 0.8rem;">Total Amount in words :</span>
                             <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" style="font-size: 0.7rem;"
@@ -445,6 +460,14 @@ export interface PoWoTermRow {
                         </tr>
                       </ng-container>
 
+                      <!-- ROUND OFF ROW (Nearest whole rupee: <.50 rounds down, >=.50 rounds up) -->
+                      <tr>
+                        <td colspan="4" class="text-end fw-bold pe-3 py-1 text-muted" style="font-size: 0.82rem;">Round Off :</td>
+                        <td class="text-end fw-bold font-mono pe-2 py-1 text-muted" style="font-size: 0.84rem; user-select: none;">
+                          {{ (docData.roundOff > 0 ? '+' : '') }}{{ docData.roundOff | number:'1.2-2' }}
+                        </td>
+                      </tr>
+
                       <tr>
                         <td colspan="4" class="text-end fw-bold pe-3 py-1" style="font-size: 0.84rem;">Grand Total :</td>
                         <td class="text-end fw-bold font-mono text-dark pe-2 py-1" style="font-size: 0.9rem; user-select: none;">
@@ -467,7 +490,13 @@ export interface PoWoTermRow {
 
                 <!-- TERMS & CONDITIONS SUMMARY TABLE ON PAGE 1 -->
                 <div class="border-bottom px-2.5 py-1 d-flex justify-content-between align-items-center">
-                  <span class="fw-bold text-decoration-underline" style="font-size: 0.8rem;">TERMS & CONDITIONS</span>
+                  <div class="d-flex align-items-center gap-2">
+                    <span class="fw-bold text-decoration-underline" style="font-size: 0.8rem;">TERMS & CONDITIONS</span>
+                    <button type="button" class="btn btn-xs btn-outline-primary py-0 px-2 fw-semibold" style="font-size: 0.68rem;"
+                            (click)="wordTermsInput.click()" title="Upload Word (.docx) document">
+                      <i class="bi bi-file-earmark-word me-1"></i>Upload Word Terms
+                    </button>
+                  </div>
                   <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2" style="font-size: 0.68rem;"
                           (click)="addTermRow()">
                     + Add Term Row
@@ -514,46 +543,78 @@ export interface PoWoTermRow {
             <!-- ========================================================= -->
             <!-- TAB 2: PAGES 2..N — MULTI-PAGE TERMS & CONDITIONS (.docx) -->
             <!-- ========================================================= -->
-            <div *ngIf="activePageTab === 'terms'" class="mx-auto" style="max-width: 860px;">
-              <div class="d-flex justify-content-between align-items-center mb-3 bg-white p-3 rounded-3 shadow-xs border">
+            <div *ngIf="activePageTab === 'terms'" class="mx-auto" style="max-width: 900px;">
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 bg-white p-3 rounded-3 shadow-xs border">
                 <div>
                   <h6 class="fw-bold mb-0.5 text-dark">
-                    <i class="bi bi-file-earmark-word text-primary me-1"></i>
-                    {{ orderType }} Detailed Terms & Conditions (Pages 2 to {{ docData.termsPages.length + 1 }})
+                    <i class="bi bi-file-earmark-word-fill text-primary me-1"></i>
+                    {{ orderType }} Detailed Terms &amp; Conditions (Boxed Table)
                   </h6>
                   <div class="text-muted small">
-                    Add or edit pages below. Click <strong>"Save Terms Permanently"</strong> to make changes permanent for all future {{ orderType }}s.
+                    Upload Word (.docx) or edit terms below. Click <strong>"Save Terms Permanently"</strong> to make changes permanent for all future {{ orderType }}s.
                   </div>
                 </div>
-                <div class="d-flex gap-2">
-                  <button type="button" class="btn btn-sm btn-outline-primary fw-semibold" (click)="addTermsPage()">
-                    <i class="bi bi-file-earmark-plus me-1"></i>+ Add Page
+                <div class="d-flex align-items-center gap-2">
+                  <button type="button" class="btn btn-sm btn-primary fw-bold shadow-sm" (click)="wordTermsInput.click()">
+                    <i class="bi bi-file-earmark-word me-1"></i>Upload Word (.docx)
                   </button>
-                  <button type="button" class="btn btn-sm btn-success fw-bold" (click)="saveTermsPermanently()">
+                  <button type="button" class="btn btn-sm btn-outline-dark fw-semibold" (click)="addDetailedClause()">
+                    <i class="bi bi-plus-circle me-1"></i>+ Add Clause Row
+                  </button>
+                  <button type="button" class="btn btn-sm btn-success fw-bold shadow-sm" (click)="saveTermsPermanently()">
                     <i class="bi bi-cloud-check-fill me-1"></i>Save Terms Permanently
                   </button>
                 </div>
               </div>
 
-              <div *ngFor="let pageText of docData.termsPages; let pIdx = index; trackBy: trackByIndex"
-                   class="po-sheet-container bg-white mx-auto shadow-sm mb-4 position-relative">
+              <div class="po-sheet-container bg-white mx-auto shadow-sm mb-4 position-relative">
                 <!-- Sathlokhar Letterhead Header Banner -->
                 <div class="letterhead-header-banner w-100">
                   <img [src]="getHeaderImage()" alt="Sathlokhar Letterhead Header" class="w-100 d-block letterhead-header-img">
                 </div>
 
-                <!-- Centered Terms Content Area -->
-                <div class="po-sheet-content-wrapper flex-grow-1 d-flex flex-column justify-content-center p-3 p-md-4">
+                <!-- Terms 2-Column Boxed Border Table matching Screenshot 2 -->
+                <div class="p-3 p-md-4 w-100 flex-grow-1">
                   <div class="d-flex justify-content-between align-items-center mb-2 pb-1 border-bottom">
-                    <span class="badge bg-dark font-mono">Page {{ pIdx + 2 }} of {{ docData.termsPages.length + 1 }} ({{ orderType }} Terms & Conditions)</span>
-                    <button *ngIf="docData.termsPages.length > 1" type="button" class="btn btn-xs btn-outline-danger py-0 px-2"
-                            (click)="removeTermsPage(pIdx)">
-                      Remove Page
-                    </button>
+                    <span class="badge bg-dark font-mono">{{ orderType }} Terms &amp; Conditions ({{ docData.detailedTerms.length }} Clauses)</span>
+                    <span class="text-muted small"><i class="bi bi-shield-check text-success me-1"></i>Boxed Table with Column Lines</span>
                   </div>
-                  <textarea class="form-control font-mono" rows="18" style="font-size: 0.82rem; line-height: 1.55;"
-                            [(ngModel)]="docData.termsPages[pIdx]"
-                            placeholder="Paste or type Terms & Conditions for this page..."></textarea>
+
+                  <div class="table-responsive">
+                    <table class="terms-bordered-table w-100">
+                      <thead>
+                        <tr class="bg-light text-dark">
+                          <th style="width: 60px;" class="text-center font-mono fw-bold">S.No</th>
+                          <th class="text-start fw-bold">Terms &amp; Conditions / Description</th>
+                          <th style="width: 45px;" class="text-center">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr *ngFor="let clause of docData.detailedTerms; let cIdx = index">
+                          <td class="text-center align-top p-2 bg-light-subtle">
+                            <input type="text" class="po-inline-input text-center fw-bold w-100 font-mono"
+                                   [(ngModel)]="clause.sNo" style="font-size: 0.88rem;">
+                          </td>
+                          <td class="align-top p-2.5">
+                            <input type="text" class="po-inline-input fw-bold text-dark w-100 mb-1"
+                                   [(ngModel)]="clause.title" style="font-size: 0.86rem;" placeholder="Clause Title (Bold)...">
+                            <textarea class="po-inline-textarea w-100 text-secondary"
+                                      rows="4"
+                                      [(ngModel)]="clause.content"
+                                      style="font-size: 0.82rem; line-height: 1.5;"
+                                      placeholder="• Enter bullet points or condition text..."></textarea>
+                          </td>
+                          <td class="text-center align-middle p-1">
+                            <button *ngIf="docData.detailedTerms.length > 1" type="button"
+                                    class="btn btn-sm text-danger border-0 p-1"
+                                    (click)="removeDetailedClause(cIdx)" title="Remove Clause">
+                              <i class="bi bi-trash-fill"></i>
+                            </button>
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
 
                 <!-- Sathlokhar Letterhead Footer Banner -->
@@ -648,6 +709,22 @@ export interface PoWoTermRow {
     .letterhead-footer-banner {
       width: 100%;
       background: #ffffff;
+    }
+    .terms-bordered-table {
+      border-collapse: collapse;
+      width: 100%;
+      border: 1.5px solid #000;
+      background: #ffffff;
+    }
+    .terms-bordered-table th,
+    .terms-bordered-table td {
+      border: 1px solid #000;
+    }
+    .terms-bordered-table th {
+      font-size: 0.82rem;
+      padding: 7px 10px;
+      border-bottom: 1.5px solid #000;
+      letter-spacing: 0.3px;
     }
     .letterhead-footer-banner img {
       width: 100%;
@@ -771,9 +848,11 @@ export class PoWoLetterheadModalComponent implements OnInit, OnChanges {
     sgst2_5: 0,
     cgst9: 0,
     sgst9: 0,
+    roundOff: 0,
     grandTotal: 0,
     amountInWords: 'Rupees Zero Only',
     termsTable: [] as PoWoTermRow[],
+    detailedTerms: [] as PoWoDetailedClause[],
     forCompanySignText: 'For SATHLOKHAR SYNERGYS E&C GLOBAL LTD,',
     supplierSignName: '',
     termsPages: [] as string[]
@@ -881,6 +960,9 @@ export class PoWoLetterheadModalComponent implements OnInit, OnChanges {
     if (cfg?.termsPages?.length) {
       this.docData.termsPages = [...cfg.termsPages];
     }
+    if (cfg?.detailedTerms?.length) {
+      this.docData.detailedTerms = cfg.detailedTerms.map((t: any) => ({ ...t }));
+    }
     this.fetchNextNumber();
   }
 
@@ -936,6 +1018,9 @@ export class PoWoLetterheadModalComponent implements OnInit, OnChanges {
         ];
 
     this.docData.termsPages = cfg?.termsPages?.length ? [...cfg.termsPages] : [];
+    this.docData.detailedTerms = cfg?.detailedTerms?.length
+      ? cfg.detailedTerms.map((t: any) => ({ ...t }))
+      : [];
 
     // Default BOM Group & Spec
     if (this.projectBomOptions.length > 0) {
@@ -1228,17 +1313,20 @@ export class PoWoLetterheadModalComponent implements OnInit, OnChanges {
     this.docData.cgst9 = parseFloat((eighteenPctBase * 0.09).toFixed(2));
     this.docData.sgst9 = parseFloat((eighteenPctBase * 0.09).toFixed(2));
 
+    let exactTotal = 0;
     if (this.isMixedGst) {
       this.docData.cgst = parseFloat((this.docData.cgst2_5 + this.docData.cgst9).toFixed(2));
       this.docData.sgst = parseFloat((this.docData.sgst2_5 + this.docData.sgst9).toFixed(2));
-      this.docData.grandTotal = parseFloat(
-        (this.docData.subTotal + this.docData.cgst2_5 + this.docData.sgst2_5 + this.docData.cgst9 + this.docData.sgst9).toFixed(2)
-      );
+      exactTotal = this.docData.subTotal + this.docData.cgst2_5 + this.docData.sgst2_5 + this.docData.cgst9 + this.docData.sgst9;
     } else {
       this.docData.cgst = parseFloat((totalTax / 2).toFixed(2));
       this.docData.sgst = parseFloat((totalTax / 2).toFixed(2));
-      this.docData.grandTotal = parseFloat((this.docData.subTotal + this.docData.cgst + this.docData.sgst).toFixed(2));
+      exactTotal = this.docData.subTotal + this.docData.cgst + this.docData.sgst;
     }
+    exactTotal = parseFloat(exactTotal.toFixed(2));
+    const roundedTotal = Math.round(exactTotal);
+    this.docData.roundOff = parseFloat((roundedTotal - exactTotal).toFixed(2));
+    this.docData.grandTotal = roundedTotal;
 
     if (!this.isAmountInWordsManuallyEdited) {
       this.autoFillAmountInWords();
@@ -1253,7 +1341,10 @@ export class PoWoLetterheadModalComponent implements OnInit, OnChanges {
     const sub = Number(this.docData.subTotal) || 0;
     const cgst = Number(this.docData.cgst) || 0;
     const sgst = Number(this.docData.sgst) || 0;
-    this.docData.grandTotal = parseFloat((sub + cgst + sgst).toFixed(2));
+    const exactTotal = parseFloat((sub + cgst + sgst).toFixed(2));
+    const roundedTotal = Math.round(exactTotal);
+    this.docData.roundOff = parseFloat((roundedTotal - exactTotal).toFixed(2));
+    this.docData.grandTotal = roundedTotal;
     if (!this.isAmountInWordsManuallyEdited) {
       this.autoFillAmountInWords();
     }
@@ -1267,7 +1358,10 @@ export class PoWoLetterheadModalComponent implements OnInit, OnChanges {
     const s9 = Number(this.docData.sgst9) || 0;
     this.docData.cgst = parseFloat((c25 + c9).toFixed(2));
     this.docData.sgst = parseFloat((s25 + s9).toFixed(2));
-    this.docData.grandTotal = parseFloat((sub + c25 + s25 + c9 + s9).toFixed(2));
+    const exactTotal = parseFloat((sub + c25 + s25 + c9 + s9).toFixed(2));
+    const roundedTotal = Math.round(exactTotal);
+    this.docData.roundOff = parseFloat((roundedTotal - exactTotal).toFixed(2));
+    this.docData.grandTotal = roundedTotal;
     if (!this.isAmountInWordsManuallyEdited) {
       this.autoFillAmountInWords();
     }
@@ -1347,6 +1441,20 @@ export class PoWoLetterheadModalComponent implements OnInit, OnChanges {
     this.docData.termsTable.splice(idx, 1);
   }
 
+  addDetailedClause(): void {
+    const nextNo = (this.docData.detailedTerms?.length || 0) + 1;
+    this.docData.detailedTerms.push({
+      sNo: String(nextNo),
+      title: 'Clause Title:',
+      content: '• Clause description or condition...'
+    });
+  }
+
+  removeDetailedClause(idx: number): void {
+    if (this.docData.detailedTerms.length <= 1) return;
+    this.docData.detailedTerms.splice(idx, 1);
+  }
+
   addTermsPage(): void {
     this.docData.termsPages.push(`TERMS & CONDITIONS - PAGE ${this.docData.termsPages.length + 2}\n\n`);
   }
@@ -1375,11 +1483,15 @@ export class PoWoLetterheadModalComponent implements OnInit, OnChanges {
           if (res.success && res.data) {
             this.poWoConfig = res.data;
             const cfg = this.currentTypeConfig;
+            if (cfg?.detailedTerms?.length) {
+              this.docData.detailedTerms = cfg.detailedTerms.map((t: any) => ({ ...t }));
+            }
             if (cfg?.termsPages?.length) {
               this.docData.termsPages = [...cfg.termsPages];
             }
+            this.activePageTab = 'terms';
             this.statusBanner = {
-              text: `${typeCode} Letterhead "${file.name}" uploaded & saved permanently (${this.docData.termsPages.length} Terms & Conditions pages extracted)!`,
+              text: `${typeCode} Terms Word file "${file.name}" uploaded & saved permanently (${this.docData.detailedTerms.length} clauses extracted)!`,
               type: 'success'
             };
             this.cdr.markForCheck();
@@ -1402,6 +1514,7 @@ export class PoWoLetterheadModalComponent implements OnInit, OnChanges {
     const typeCode = this.orderType === 'W.O' ? 'WO' : 'PO';
     this.projectService.uploadPoWoLetterhead({
       type: typeCode,
+      detailedTerms: this.docData.detailedTerms,
       termsPages: this.docData.termsPages,
       defaultTermsTable: this.docData.termsTable
     }).subscribe({
@@ -1409,7 +1522,7 @@ export class PoWoLetterheadModalComponent implements OnInit, OnChanges {
         if (res.success && res.data) {
           this.poWoConfig = res.data;
           this.statusBanner = {
-            text: `All ${this.docData.termsPages.length} pages of ${typeCode} Terms & Conditions saved permanently!`,
+            text: `All ${this.docData.detailedTerms.length} clauses of ${typeCode} Terms & Conditions saved permanently!`,
             type: 'success'
           };
           this.cdr.markForCheck();
@@ -1680,7 +1793,7 @@ export class PoWoLetterheadModalComponent implements OnInit, OnChanges {
 
     // Calculate dynamic vertical centering
     const numItems = this.docData.items?.length || 1;
-    const numSummaryRows = this.isMixedGst ? 6 : 4;
+    const numSummaryRows = this.isMixedGst ? 7 : 5;
     const numTerms = this.docData.termsTable?.length || 6;
 
     const titleBarH = 6.5;
@@ -1860,18 +1973,20 @@ export class PoWoLetterheadModalComponent implements OnInit, OnChanges {
 
     const summaryRows = this.isMixedGst
       ? [
-          { label: 'Sub Total :', val: this.docData.subTotal },
-          { label: 'CGST 2.5% :', val: this.docData.cgst2_5 },
-          { label: 'SGST 2.5% :', val: this.docData.sgst2_5 },
-          { label: 'CGST 9% :', val: this.docData.cgst9 },
-          { label: 'SGST 9% :', val: this.docData.sgst9 },
-          { label: 'Grand Total :', val: this.docData.grandTotal }
+          { label: 'Sub Total :', val: this.docData.subTotal, isRoundOff: false },
+          { label: 'CGST 2.5% :', val: this.docData.cgst2_5, isRoundOff: false },
+          { label: 'SGST 2.5% :', val: this.docData.sgst2_5, isRoundOff: false },
+          { label: 'CGST 9% :', val: this.docData.cgst9, isRoundOff: false },
+          { label: 'SGST 9% :', val: this.docData.sgst9, isRoundOff: false },
+          { label: 'Round Off :', val: this.docData.roundOff, isRoundOff: true },
+          { label: 'Grand Total :', val: this.docData.grandTotal, isRoundOff: false }
         ]
       : [
-          { label: 'Sub Total :', val: this.docData.subTotal },
-          { label: 'CGST :', val: this.docData.cgst },
-          { label: 'SGST :', val: this.docData.sgst },
-          { label: 'Grand Total :', val: this.docData.grandTotal }
+          { label: 'Sub Total :', val: this.docData.subTotal, isRoundOff: false },
+          { label: 'CGST :', val: this.docData.cgst, isRoundOff: false },
+          { label: 'SGST :', val: this.docData.sgst, isRoundOff: false },
+          { label: 'Round Off :', val: this.docData.roundOff, isRoundOff: true },
+          { label: 'Grand Total :', val: this.docData.grandTotal, isRoundOff: false }
         ];
 
     doc.rect(margin, y, leftBoxW, rowH * summaryRows.length);
@@ -1885,7 +2000,9 @@ export class PoWoLetterheadModalComponent implements OnInit, OnChanges {
       doc.rect(margin + leftBoxW + rightLabelW, ry, rightValW, rowH);
       doc.setFont('helvetica', 'bold');
       doc.text(sr.label, margin + leftBoxW + rightLabelW - 2, ry + 3.6, { align: 'right' });
-      const formattedVal = Number(sr.val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const formattedVal = sr.isRoundOff
+        ? ((sr.val > 0 ? '+' : '') + Number(sr.val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
+        : Number(sr.val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       doc.text(formattedVal, margin + contentWidth - 2, ry + 3.6, { align: 'right' });
     });
     y += rowH * summaryRows.length;
@@ -1930,8 +2047,47 @@ export class PoWoLetterheadModalComponent implements OnInit, OnChanges {
     doc.setLineWidth(0.6);
     doc.rect(margin, topStartY, contentWidth, y - topStartY);
 
-    // 11. PAGES 2..N: DETAILED TERMS & CONDITIONS FROM WORD (.docx)
-    if (this.docData.termsPages && this.docData.termsPages.length > 0) {
+    // 11. PAGES 2..N: DETAILED TERMS & CONDITIONS (2-COLUMN BOXED TABLE MATCHING SCREENSHOT 2)
+    if (this.docData.detailedTerms && this.docData.detailedTerms.length > 0) {
+      doc.addPage();
+      const termsRows: any[] = this.docData.detailedTerms.map(t => [
+        t.sNo,
+        (t.title ? `${t.title}\n` : '') + (t.content || '')
+      ]);
+
+      autoTable(doc, {
+        startY: headerBottomY + 4,
+        margin: { top: headerBottomY + 4, bottom: footerH + 4, left: margin, right: margin },
+        head: [['S.No', 'TERMS & CONDITIONS']],
+        body: termsRows,
+        theme: 'grid',
+        styles: {
+          font: 'helvetica',
+          fontSize: 7.4,
+          textColor: [0, 0, 0],
+          lineColor: [0, 0, 0],
+          lineWidth: 0.35,
+          cellPadding: { top: 2.2, bottom: 2.2, left: 2.5, right: 2.5 },
+          overflow: 'linebreak'
+        },
+        headStyles: {
+          fillColor: [240, 240, 240],
+          textColor: [0, 0, 0],
+          fontStyle: 'bold',
+          fontSize: 8,
+          halign: 'center',
+          lineColor: [0, 0, 0],
+          lineWidth: 0.35
+        },
+        columnStyles: {
+          0: { cellWidth: 14, halign: 'center', fontStyle: 'bold', valign: 'top' },
+          1: { cellWidth: contentWidth - 14, halign: 'left', valign: 'top' }
+        },
+        didDrawPage: () => {
+          addLetterheadHeaderAndFooter(doc.getNumberOfPages());
+        }
+      });
+    } else if (this.docData.termsPages && this.docData.termsPages.length > 0) {
       this.docData.termsPages.forEach((pageContent, idx) => {
         if (!pageContent || !pageContent.trim()) return;
         doc.addPage();

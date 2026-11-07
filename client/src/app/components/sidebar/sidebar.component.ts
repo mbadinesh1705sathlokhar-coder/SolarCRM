@@ -22,6 +22,16 @@ export class SidebarComponent {
   isOfficeOpen = false;
   isInventoryOpen = false;
 
+  constructor() {
+    const url = this.router.url;
+    if (url.includes('billing')) this.isBillingOpen = true;
+    if (url.includes('sales')) this.isSalesOpen = true;
+    if (url.includes('payment-ledger') || url.includes('vendor-ledger') || url.includes('expense-ledger')) this.isFinancesOpen = true;
+    if (url.includes('activity') || url.includes('meetings') || url.includes('calls') || url.includes('tasks') || url.includes('site-plan')) this.isActivityOpen = true;
+    if (url.includes('inventory')) this.isInventoryOpen = true;
+    if (url.includes('office')) this.isOfficeOpen = true;
+  }
+
   toggleSales(): void {
     this.isSalesOpen = !this.isSalesOpen;
   }

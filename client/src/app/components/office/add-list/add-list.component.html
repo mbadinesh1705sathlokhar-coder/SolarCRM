@@ -527,35 +527,43 @@
             </div>
           </div>
 
-          <!-- 2C. Standard Dynamic Descriptions Section (Add / Edit / Delete Options for non-BOM lists) -->
+          <!-- 2C. Standard Dynamic Descriptions Section (Add / Edit / Delete Options for non-BOM lists, including Vendor Names) -->
           <div class="bg-white p-3 rounded-3 border shadow-xs" *ngIf="!isBomMaterialsMode && !isMaterialGroupMode">
             <div class="mb-3 pb-2 border-bottom">
               <h6 class="fw-bold text-dark mb-0 text-uppercase tracking-wider" style="font-size: 0.84rem;">
-                CONFIGURED OPTIONS / VALUES
+                <i [class]="isVendorMode ? 'bi bi-truck text-primary me-1' : 'bi bi-list-check text-primary me-1'"></i>
+                {{ isVendorMode ? 'VENDOR LIST & SUPPLIERS' : 'CONFIGURED OPTIONS / VALUES' }}
               </h6>
+              <small class="text-muted" style="font-size: 0.74rem;">
+                {{ isVendorMode 
+                    ? 'Configure approved vendor suppliers and service contractors across the system.' 
+                    : 'Manage the option items and drop-down labels for this configuration list.' }}
+              </small>
             </div>
 
             <!-- Loop table / rows -->
-            <div class="table-responsive">
-              <table class="table table-borderless table-sm align-middle mb-0">
-                <thead>
-                  <tr class="text-muted text-uppercase" style="font-size: 0.72rem; border-bottom: 1px solid #e2e8f0;">
-                    <th style="width: 50px;" class="text-center">#</th>
-                    <th>OPTION VALUE / LABEL <span class="text-danger">*</span></th>
-                    <th style="width: 60px;" class="text-center">ACTION</th>
+            <div class="table-responsive border rounded-3">
+              <table class="table table-hover table-sm align-middle mb-0 custom-table">
+                <thead class="table-light text-uppercase fs-8 text-secondary">
+                  <tr>
+                    <th style="width: 40px;" class="text-center">#</th>
+                    <th>{{ isVendorMode ? 'VENDOR NAME' : 'OPTION VALUE / LABEL' }} <span class="text-danger">*</span></th>
+                    <th style="width: 50px;" class="text-center">ACTION</th>
                   </tr>
                 </thead>
                 <tbody>
-                  <tr *ngFor="let row of formRows; let idx = index" class="border-bottom border-light">
+                  <tr *ngFor="let row of formRows; let idx = index">
                     <!-- S.No badge -->
                     <td class="text-center font-mono text-muted small fw-bold">
                       {{ idx + 1 }}
                     </td>
-                    <!-- Description Input -->
+                    <!-- Description / Vendor Name Input -->
                     <td>
                       <input type="text" 
-                             class="form-control form-control-sm shadow-xs border-light-subtle rounded-2"
-                             placeholder="Enter option value (e.g. New Lead, Offer-Submission, High, etc.)..."
+                             class="form-control form-control-sm"
+                             [class.fw-bold]="isVendorMode"
+                             [class.text-dark]="isVendorMode"
+                             [placeholder]="isVendorMode ? 'e.g. 4M Solar Solutions Pvt Ltd, Aadhi Enterprises...' : 'Enter option value (e.g. New Lead, Offer-Submission, High, etc.)...'"
                              [(ngModel)]="row.value" 
                              [name]="'rowValue_' + idx" 
                              required>
@@ -564,11 +572,16 @@
                     <td class="text-center">
                       <button type="button" 
                               class="btn btn-sm btn-outline-danger p-0 d-inline-flex align-items-center justify-content-center rounded-2"
-                              style="width: 30px; height: 30px; font-size: 0.85rem;"
+                              style="width: 28px; height: 28px; font-size: 0.85rem;"
                               (click)="removeDescriptionRow(idx)" 
-                              title="Remove option">
+                              [title]="isVendorMode ? 'Remove vendor' : 'Remove option'">
                         ✕
                       </button>
+                    </td>
+                  </tr>
+                  <tr *ngIf="formRows.length === 0">
+                    <td colspan="3" class="text-center py-3 text-muted">
+                      No {{ isVendorMode ? 'vendors' : 'options' }} configured. Click <strong>{{ isVendorMode ? '+ Add Vendor Name' : '+ Add Option' }}</strong> to create one.
                     </td>
                   </tr>
                 </tbody>
@@ -576,9 +589,9 @@
             </div>
 
             <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top">
-              <small class="text-muted">Total configured options: <strong class="text-dark">{{ formRows.length }}</strong></small>
+              <small class="text-muted">Total {{ isVendorMode ? 'vendors' : 'configured options' }}: <strong class="text-dark">{{ formRows.length }}</strong></small>
               <button *ngIf="isEditMode ? canEdit() : canAdd()" type="button" class="btn btn-link btn-sm text-decoration-none p-0 fw-semibold text-success" (click)="addDescriptionRow()">
-                <i class="bi bi-plus me-1"></i>Add another row
+                <i class="bi bi-plus me-1"></i>{{ isVendorMode ? 'Add Vendor Name' : 'Add another row' }}
               </button>
             </div>
           </div>
@@ -601,6 +614,12 @@
                     class="btn btn-sm btn-outline-success fw-bold px-3 py-1.5 shadow-xs d-flex align-items-center gap-1.5 rounded-2"
                     (click)="addMaterialGroupRow()">
               <i class="bi bi-plus-lg"></i> Add Material Group
+            </button>
+            <button *ngIf="!isBomMaterialsMode && !isMaterialGroupMode && (isEditMode ? canEdit() : canAdd())" 
+                    type="button" 
+                    class="btn btn-sm btn-outline-success fw-bold px-3 py-1.5 shadow-xs d-flex align-items-center gap-1.5 rounded-2"
+                    (click)="addDescriptionRow()">
+              <i class="bi bi-plus-lg"></i> {{ isVendorMode ? 'Add Vendor Name' : 'Add Option' }}
             </button>
             <button *ngIf="isEditMode ? canEdit() : canAdd()" type="submit" class="btn btn-sm btn-primary px-4 fw-semibold shadow-sm">
               <i class="bi bi-check2-circle me-1"></i>Save Configuration List

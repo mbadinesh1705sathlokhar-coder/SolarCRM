@@ -5,6 +5,8 @@ import { RouterModule } from '@angular/router';
 import { InventoryService, WarehouseMaterial, INVENTORY_MATERIALS, computeStockStatus, getStockThresholdDescription } from '../../../services/inventory.service';
 import { MasterListService } from '../../../services/master-list.service';
 import { AuthService } from '../../../services/auth.service';
+import { ProjectService } from '../../../services/project.service';
+import { Project } from '../../../models/project.model';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
@@ -17,6 +19,33 @@ import * as XLSX from 'xlsx';
   styleUrls: ['./warehouse.component.css']
 })
 export class WarehouseComponent implements OnInit {
+  private projectService = inject(ProjectService);
+  public Math = Math;
+
+  // Material Return Modal State
+  isReturnModalOpen = false;
+  returnSubmitting = false;
+  selectedReturnWarehouseMaterial: WarehouseMaterial | null = null;
+  clientProjectsList: Project[] = [];
+  clientPosList: any[] = [];
+  loadingClientPos = false;
+
+  returnForm = {
+    warehouseMaterialId: null as number | null,
+    materialName: '',
+    materialGroup: '',
+    categoryType: '',
+    specification: '',
+    selectedClientSiteId: '',
+    clientName: '',
+    siteId: '',
+    poNo: '',
+    unit: 'Nos',
+    quantity: null as number | null,
+    returnDate: new Date().toISOString().substring(0, 10),
+    remarks: ''
+  };
+
   private inventoryService = inject(InventoryService);
   private masterListService = inject(MasterListService);
   public authService = inject(AuthService);
@@ -497,6 +526,223 @@ export class WarehouseComponent implements OnInit {
         error: () => this.showToast('Failed to add material.', 'danger')
       });
     }
+  }
+
+
+  loadClientProjects(): void {
+    this.projectService.getProjects().subscribe({
+      next: (res) => {
+        if (res.success && res.data) {
+          this.clientProjectsList = res.data.filter(p => 
+            p.clientName && 
+            p.siteId && 
+            (p.siteId || '').toUpperCase() !== 'WAREHOUSE' && 
+            !(p.clientName || '').toLowerCase().includes('warehouse')
+          ).sort((a, b) => (a.clientName || '').localeCompare(b.clientName || ''));
+          this.cdr.markForCheck();
+        }
+      },
+      error: () => {
+        this.clientProjectsList = [];
+      }
+    });
+  }
+
+  canReturn(): boolean {
+    return this.canEdit() || this.canAdd() || this.isAdmin();
+  }
+
+  openReturnModal(m?: WarehouseMaterial): void {
+    this.selectedReturnWarehouseMaterial = m || null;
+    const cleanSpec = m ? this.getCleanSpec(m) : '';
+    this.returnForm = {
+      warehouseMaterialId: m?.id || null,
+      materialName: m ? (this.getDisplayMaterialName(m) || m.materialName || '') : '',
+      materialGroup: m?.materialGroup || '',
+      categoryType: m?.categoryType || '',
+      specification: m?.specification || cleanSpec || '',
+      selectedClientSiteId: '',
+      clientName: '',
+      siteId: '',
+      poNo: '',
+      unit: m?.unit || 'Nos',
+      quantity: null,
+      returnDate: new Date().toISOString().substring(0, 10),
+      remarks: ''
+    };
+    this.clientPosList = [];
+    this.isReturnModalOpen = true;
+    if (this.clientProjectsList.length === 0) {
+      this.loadClientProjects();
+    }
+    this.cdr.markForCheck();
+  }
+
+  closeReturnModal(): void {
+    this.isReturnModalOpen = false;
+    this.returnSubmitting = false;
+    this.selectedReturnWarehouseMaterial = null;
+    this.clientPosList = [];
+    this.cdr.markForCheck();
+  }
+
+  onReturnClientChange(): void {
+    const selectedProj = this.clientProjectsList.find(p => p.siteId === this.returnForm.selectedClientSiteId);
+    if (selectedProj) {
+      this.returnForm.clientName = selectedProj.clientName;
+      this.returnForm.siteId = selectedProj.siteId;
+      this.returnForm.poNo = '';
+      this.loadClientPos(selectedProj.clientName, selectedProj.siteId);
+    } else {
+      this.returnForm.clientName = '';
+      this.returnForm.siteId = '';
+      this.returnForm.poNo = '';
+      this.clientPosList = [];
+    }
+    this.cdr.markForCheck();
+  }
+
+  loadClientPos(clientName: string, siteId: string): void {
+    this.loadingClientPos = true;
+    this.inventoryService.getClientPos(clientName, siteId).subscribe({
+      next: (res) => {
+        this.loadingClientPos = false;
+        if (res.success && res.data) {
+          this.clientPosList = res.data;
+        } else {
+          this.clientPosList = [];
+        }
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.loadingClientPos = false;
+        this.clientPosList = [];
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  getClientBomMatch(): any | null {
+    if (!this.returnForm.selectedClientSiteId) return null;
+    const selectedProj = this.clientProjectsList.find(p => p.siteId === this.returnForm.selectedClientSiteId);
+    if (!selectedProj || !selectedProj.bomItems) return null;
+
+    let bomItems: any[] = [];
+    if (typeof selectedProj.bomItems === 'string') {
+      try { bomItems = JSON.parse(selectedProj.bomItems); } catch (e) { bomItems = []; }
+    } else if (Array.isArray(selectedProj.bomItems)) {
+      bomItems = [...selectedProj.bomItems];
+    }
+
+    if (bomItems.length === 0) return null;
+
+    const itGrp = (this.returnForm.materialGroup || '').toLowerCase().trim();
+    const itCat = (this.returnForm.categoryType || '').toLowerCase().trim();
+    const itSpec = (this.returnForm.specification || '').toLowerCase().trim();
+    const mName = (this.returnForm.materialName || '').toLowerCase().trim();
+
+    let matched = null;
+    if (itGrp && itCat && itSpec) {
+      matched = bomItems.find(b =>
+        (b.materialGroup || '').toLowerCase().trim() === itGrp &&
+        (b.categoryType || '').toLowerCase().trim() === itCat &&
+        (b.specification || '').toLowerCase().trim() === itSpec
+      );
+    }
+    if (!matched && itCat && itSpec) {
+      matched = bomItems.find(b =>
+        (b.categoryType || '').toLowerCase().trim() === itCat &&
+        (b.specification || '').toLowerCase().trim() === itSpec
+      );
+    }
+    if (!matched && itCat) {
+      matched = bomItems.find(b =>
+        (b.categoryType || '').toLowerCase().trim() === itCat ||
+        (b.specification || '').toLowerCase().trim() === itCat
+      );
+    }
+    if (!matched && itGrp && itSpec) {
+      matched = bomItems.find(b =>
+        (b.materialGroup || '').toLowerCase().trim() === itGrp &&
+        (b.specification || '').toLowerCase().trim() === itSpec
+      );
+    }
+    if (!matched && itSpec) {
+      matched = bomItems.find(b =>
+        (b.specification || '').toLowerCase().trim() === itSpec
+      );
+    }
+    if (!matched && mName) {
+      matched = bomItems.find(b => {
+        const cat = (b.categoryType || '').toLowerCase().trim();
+        const spec = (b.specification || '').toLowerCase().trim();
+        const grp = (b.materialGroup || '').toLowerCase().trim();
+        if (cat && mName.includes(cat)) return true;
+        if (spec && mName.includes(spec)) return true;
+        if (grp && mName.includes(grp)) return true;
+        return false;
+      });
+    }
+    if (!matched && itGrp) {
+      matched = bomItems.find(b => (b.materialGroup || '').toLowerCase().trim() === itGrp);
+    }
+
+    return matched || null;
+  }
+
+  submitReturn(): void {
+    if (!this.returnForm.clientName && !this.returnForm.siteId) {
+      this.showToast('Please select a client name with SP No.', 'danger');
+      return;
+    }
+
+    const qty = Number(this.returnForm.quantity) || 0;
+    if (qty <= 0) {
+      this.showToast('Please enter a return quantity greater than zero.', 'danger');
+      return;
+    }
+
+    if (!this.returnForm.materialName?.trim()) {
+      this.showToast('Please enter a valid material name.', 'danger');
+      return;
+    }
+
+    this.returnSubmitting = true;
+    const payload = {
+      warehouseMaterialId: this.returnForm.warehouseMaterialId,
+      materialName: this.returnForm.materialName.trim(),
+      materialGroup: this.returnForm.materialGroup,
+      categoryType: this.returnForm.categoryType,
+      specification: this.returnForm.specification,
+      clientName: this.returnForm.clientName,
+      siteId: this.returnForm.siteId,
+      poNo: this.returnForm.poNo ? this.returnForm.poNo.trim() : '',
+      unit: this.returnForm.unit,
+      quantity: qty,
+      returnDate: this.returnForm.returnDate,
+      remarks: this.returnForm.remarks
+    };
+
+    this.inventoryService.returnMaterial(payload).subscribe({
+      next: (res) => {
+        this.returnSubmitting = false;
+        if (res.success) {
+          this.showToast(res.message || 'Material returned to warehouse successfully!', 'success');
+          this.projectService.clearCache();
+          this.loadMaterials();
+          this.loadClientProjects();
+          this.closeReturnModal();
+        } else {
+          this.showToast(res.message || 'Failed to process return', 'danger');
+        }
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        this.returnSubmitting = false;
+        this.showToast(err.error?.message || 'Error processing return request.', 'danger');
+        this.cdr.markForCheck();
+      }
+    });
   }
 
   confirmDelete(item: WarehouseMaterial): void {

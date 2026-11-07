@@ -76,6 +76,12 @@ const ProjectMaster = conDb.define('ProjectMaster', {
         defaultValue: 'Individual',
         field: 'client_type'
     },
+    source: {
+        type: DataTypes.STRING(100),
+        allowNull: true,
+        defaultValue: 'OTHERS',
+        field: 'source'
+    },
     saleType: {
         type: DataTypes.STRING(100),
         allowNull: true,

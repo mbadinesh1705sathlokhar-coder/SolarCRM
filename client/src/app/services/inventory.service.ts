@@ -194,6 +194,7 @@ export interface GatePass {
   id?: number;
   gatePassNo?: string;
   poWoNo?: string;
+  invoiceNo?: string;
   gatePassDate: string;
   descriptions?: string;
   unit?: string;
@@ -315,6 +316,23 @@ export class InventoryService {
 
   deleteWarehouseMaterial(id: number): Observable<{ success: boolean; message: string }> {
     return this.http.delete<{ success: boolean; message: string }>(`${this.apiUrl}/warehouse/${id}`);
+  }
+
+  returnMaterial(returnData: {
+    warehouseMaterialId?: number | null;
+    materialName: string;
+    materialGroup?: string;
+    categoryType?: string;
+    specification?: string;
+    clientName: string;
+    siteId?: string;
+    poNo?: string;
+    unit: string;
+    quantity: number;
+    returnDate?: string;
+    remarks?: string;
+  }): Observable<{ success: boolean; message: string; data?: any }> {
+    return this.http.post<{ success: boolean; message: string; data?: any }>(`${this.apiUrl}/warehouse/return`, returnData);
   }
 
   // 3. GATE PASS

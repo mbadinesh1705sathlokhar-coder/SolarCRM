@@ -95,7 +95,7 @@
             <th style="width: 110px;">Unit</th>
             <th style="width: 130px;" class="text-end">In-Stock</th>
             <th style="width: 130px;" class="text-center">Status</th>
-            <th style="width: 90px;" class="text-center">Actions</th>
+            <th style="width: 140px;" class="text-center">Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -157,8 +157,14 @@
                 {{ m.status }}
               </span>
             </td>
-            <!-- Actions: Strictly DELETE button only -->
-            <td class="text-center">
+            <!-- Actions: Refresh Return Icon before Delete button -->
+            <td class="text-center text-nowrap">
+              <button class="btn btn-sm btn-outline-primary py-0 px-2 fw-semibold me-1"
+                      style="font-size: 0.76rem;"
+                      (click)="openReturnModal(m)"
+                      title="Return Material to Stock">
+                <i class="bi bi-arrow-repeat me-1"></i>Return
+              </button>
               <button class="btn btn-sm btn-outline-danger py-0 px-2 fw-semibold"
                       style="font-size: 0.76rem;"
                       (click)="confirmDelete(m)"
@@ -354,6 +360,188 @@
         <button type="button" class="btn btn-sm btn-outline-secondary px-3" (click)="closeDeleteModal()">Cancel</button>
         <button type="button" *ngIf="canDelete()" class="btn btn-sm btn-danger px-4 fw-bold shadow-sm" (click)="deleteMaterial()">Delete</button>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- ======================================================== -->
+<!-- MODAL: RETURN MATERIAL TO WAREHOUSE                      -->
+<!-- ======================================================== -->
+<div class="modal fade show d-block modal-backdrop-custom" *ngIf="isReturnModalOpen" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content shadow-lg border-0 rounded-4 overflow-hidden">
+      <div class="modal-header bg-primary text-white py-3 px-4 d-flex align-items-center justify-content-between">
+        <h6 class="modal-title fw-bold mb-0 d-flex align-items-center gap-2">
+          <i class="bi bi-arrow-repeat"></i>
+          Return Material to Stock: {{ returnForm.materialName || 'Material' }}
+        </h6>
+        <button type="button" class="modal-close-btn ms-auto" (click)="closeReturnModal()" title="Close dialog" aria-label="Close">
+          <i class="bi bi-x-lg"></i>
+        </button>
+      </div>
+
+      <form (ngSubmit)="submitReturn()">
+        <div class="modal-body p-4 bg-light">
+          <!-- Information Banner -->
+          <div class="alert alert-primary-subtle border border-primary-subtle rounded-3 p-3 mb-3 d-flex align-items-start gap-2">
+            <i class="bi bi-info-circle-fill text-primary fs-5 mt-0.5"></i>
+            <div class="small">
+              <strong>Stock Return & BOM Adjustment:</strong> When you record a material return, the returned quantity will be added back into warehouse stock, and deducted from the client's BOM awarded sheet.
+            </div>
+          </div>
+
+          <div class="row g-3">
+            <!-- 1. Material Name -->
+            <div class="col-md-6">
+              <label class="form-label small fw-bold text-dark mb-1">
+                Material Name <span class="text-danger">*</span>
+              </label>
+              <input type="text" 
+                     class="form-control form-control-sm bg-white" 
+                     [(ngModel)]="returnForm.materialName" 
+                     name="returnMaterialName" 
+                     placeholder="Material Name"
+                     required>
+              <div class="form-text text-muted" style="font-size: 0.72rem;">
+                Current Warehouse Stock: <strong>{{ selectedReturnWarehouseMaterial?.inStock ?? 0 }} {{ returnForm.unit }}</strong>
+              </div>
+            </div>
+
+            <!-- 2. Client Name with SP No. (Dropdown) -->
+            <div class="col-md-6">
+              <label class="form-label small fw-bold text-dark mb-1">
+                Client Name (SP No.) <span class="text-danger">*</span>
+              </label>
+              <select class="form-select form-select-sm fw-semibold" 
+                      [(ngModel)]="returnForm.selectedClientSiteId" 
+                      (change)="onReturnClientChange()" 
+                      name="returnClientSelect" 
+                      required>
+                <option value="">-- Select Client Name with SP No. --</option>
+                <option *ngFor="let p of clientProjectsList" [value]="p.siteId">
+                  {{ p.clientName }} ({{ p.siteId }})
+                </option>
+              </select>
+              <div class="form-text text-muted" style="font-size: 0.72rem;" *ngIf="returnForm.clientName">
+                Selected: <strong class="text-primary">{{ returnForm.clientName }}</strong> | SP No: <strong class="text-dark">{{ returnForm.siteId }}</strong>
+              </div>
+            </div>
+
+            <!-- Client BOM Match Notification Card -->
+            <div class="col-12" *ngIf="returnForm.selectedClientSiteId">
+              <div *ngIf="getClientBomMatch() as bomMatch" class="p-3 bg-white border border-success-subtle rounded-3 shadow-xs">
+                <div class="d-flex align-items-center justify-content-between mb-1">
+                  <span class="badge bg-success-subtle text-success border px-2 py-0.5">
+                    <i class="bi bi-check-circle-fill me-1"></i>Found in Client Awarded BOM
+                  </span>
+                  <span class="small font-mono fw-bold text-dark">
+                    Current Planned: {{ bomMatch.plannedQty }} {{ bomMatch.uom || returnForm.unit }}
+                    <span *ngIf="bomMatch.dispatchedQty" class="text-secondary"> (Dispatched: {{ bomMatch.dispatchedQty }})</span>
+                  </span>
+                </div>
+                <div class="small text-secondary">
+                  <strong>Item:</strong> {{ bomMatch.categoryType || bomMatch.materialGroup }} - {{ bomMatch.specification }} 
+                  <span *ngIf="bomMatch.unitRate">| Rate: ₹{{ bomMatch.unitRate }}</span>
+                </div>
+                <div class="mt-2 pt-2 border-top small" *ngIf="returnForm.quantity && returnForm.quantity > 0">
+                  <span class="text-success fw-bold">
+                    <i class="bi bi-arrow-down-right-circle me-1"></i>
+                    BOM planned quantity will reduce from {{ bomMatch.plannedQty }} to {{ Math.max(0, bomMatch.plannedQty - returnForm.quantity) }} {{ bomMatch.uom || returnForm.unit }} (-{{ returnForm.quantity }} {{ returnForm.unit }})
+                  </span>
+                  <br>
+                  <span class="text-primary fw-bold">
+                    <i class="bi bi-arrow-up-right-circle me-1"></i>
+                    Warehouse stock will increase from {{ selectedReturnWarehouseMaterial?.inStock ?? 0 }} to {{ (selectedReturnWarehouseMaterial?.inStock ?? 0) + returnForm.quantity }} {{ returnForm.unit }} (+{{ returnForm.quantity }} {{ returnForm.unit }})
+                  </span>
+                </div>
+              </div>
+
+              <div *ngIf="!getClientBomMatch()" class="p-2.5 bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-3 small">
+                <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                No matching material found in <strong>{{ returnForm.clientName }}'s</strong> BOM sheet. Returning will still add to Warehouse stock (+{{ returnForm.quantity || 0 }} {{ returnForm.unit }}).
+              </div>
+            </div>
+
+            <!-- 3. PO NO. -->
+            <div class="col-md-6">
+              <label class="form-label small fw-bold text-dark mb-1">
+                PO NO.
+              </label>
+              <div class="input-group input-group-sm">
+                <select *ngIf="clientPosList.length > 0" 
+                        class="form-select form-select-sm" 
+                        [(ngModel)]="returnForm.poNo" 
+                        name="returnPoSelect">
+                  <option value="">-- Select PO NO. (or enter custom) --</option>
+                  <option *ngFor="let po of clientPosList" [value]="po.poWoNo">
+                    {{ po.poWoNo }} ({{ po.purpose || 'Material' }})
+                  </option>
+                </select>
+                <input *ngIf="clientPosList.length === 0" 
+                       type="text" 
+                       class="form-control form-control-sm" 
+                       [(ngModel)]="returnForm.poNo" 
+                       name="returnPoText" 
+                       placeholder="e.g. PO-00123">
+              </div>
+              <div class="form-text text-muted" style="font-size: 0.72rem;" *ngIf="clientPosList.length > 0">
+                <input type="text" 
+                       class="form-control form-control-sm mt-1" 
+                       [(ngModel)]="returnForm.poNo" 
+                       name="returnPoCustom" 
+                       placeholder="Or type custom PO No. if not listed above">
+              </div>
+            </div>
+
+            <!-- 4. Unit -->
+            <div class="col-md-3">
+              <label class="form-label small fw-bold text-dark mb-1">
+                Unit <span class="text-danger">*</span>
+              </label>
+              <select class="form-select form-select-sm" [(ngModel)]="returnForm.unit" name="returnUnit" required>
+                <option *ngFor="let u of unitOptions" [value]="u">{{ u }}</option>
+              </select>
+            </div>
+
+            <!-- 5. Qty Return -->
+            <div class="col-md-3">
+              <label class="form-label small fw-bold text-dark mb-1">
+                Qty Return <span class="text-danger">*</span>
+              </label>
+              <input type="number" 
+                     class="form-control form-control-sm font-mono fw-bold" 
+                     [(ngModel)]="returnForm.quantity" 
+                     name="returnQty" 
+                     placeholder="e.g. 20" 
+                     min="0.01" 
+                     step="any" 
+                     required>
+            </div>
+
+            <!-- 6. Return Date & Remarks -->
+            <div class="col-md-4">
+              <label class="form-label small fw-bold text-dark mb-1">Return Date</label>
+              <input type="date" class="form-control form-control-sm" [(ngModel)]="returnForm.returnDate" name="returnDate">
+            </div>
+
+            <div class="col-md-8">
+              <label class="form-label small fw-bold text-dark mb-1">Remarks / Note</label>
+              <input type="text" class="form-control form-control-sm" [(ngModel)]="returnForm.remarks" name="returnRemarks" placeholder="e.g. Material returned from site">
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer bg-white border-top py-2 px-4 d-flex justify-content-end align-items-center gap-2">
+          <button type="submit" 
+                  class="btn btn-sm btn-primary px-4 fw-bold shadow-sm d-flex align-items-center gap-1.5"
+                  [disabled]="returnSubmitting || !returnForm.clientName || !returnForm.quantity || returnForm.quantity <= 0">
+            <span *ngIf="returnSubmitting" class="spinner-border spinner-border-sm me-1"></span>
+            <i class="bi bi-arrow-repeat" *ngIf="!returnSubmitting"></i>
+            Confirm Return & Update Stock
+          </button>
+          <button type="button" class="btn btn-sm btn-outline-secondary px-3" (click)="closeReturnModal()">Cancel</button>
+        </div>
+      </form>
     </div>
   </div>
 </div>

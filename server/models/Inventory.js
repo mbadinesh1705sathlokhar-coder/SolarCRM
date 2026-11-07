@@ -231,6 +231,11 @@ const GatePass = conDb.define('GatePass', {
         type: DataTypes.STRING(100),
         allowNull: true,
         field: 'po_wo_no'
+    },
+    invoiceNo: {
+        type: DataTypes.STRING(100),
+        allowNull: true,
+        field: 'invoice_no'
     }
 }, {
     tableName: 'inventory_gate_passes',
@@ -577,6 +582,89 @@ const CartItem = conDb.define('CartItem', {
     underscored: true
 });
 
+
+// 8. Inventory Return Model (Returned Materials from Site/Client to Warehouse)
+const InventoryReturn = conDb.define('InventoryReturn', {
+    id: {
+        type: DataTypes.INTEGER,
+        autoIncrement: true,
+        primaryKey: true
+    },
+    returnDate: {
+        type: DataTypes.DATEONLY,
+        allowNull: false,
+        defaultValue: DataTypes.NOW,
+        field: 'return_date'
+    },
+    clientName: {
+        type: DataTypes.STRING(255),
+        allowNull: false,
+        field: 'client_name'
+    },
+    siteId: {
+        type: DataTypes.STRING(100),
+        allowNull: true,
+        field: 'site_id'
+    },
+    poNo: {
+        type: DataTypes.STRING(100),
+        allowNull: true,
+        field: 'po_no'
+    },
+    materialName: {
+        type: DataTypes.STRING(255),
+        allowNull: false,
+        field: 'material_name'
+    },
+    materialGroup: {
+        type: DataTypes.STRING(150),
+        allowNull: true,
+        field: 'material_group'
+    },
+    categoryType: {
+        type: DataTypes.STRING(150),
+        allowNull: true,
+        field: 'category_type'
+    },
+    specification: {
+        type: DataTypes.STRING(255),
+        allowNull: true,
+        field: 'specification'
+    },
+    unit: {
+        type: DataTypes.STRING(50),
+        allowNull: false,
+        defaultValue: 'Nos',
+        field: 'unit'
+    },
+    quantity: {
+        type: DataTypes.DECIMAL(12, 2),
+        allowNull: false,
+        defaultValue: 1.0,
+        field: 'quantity'
+    },
+    warehouseMaterialId: {
+        type: DataTypes.INTEGER,
+        allowNull: true,
+        field: 'warehouse_material_id'
+    },
+    remarks: {
+        type: DataTypes.TEXT,
+        allowNull: true,
+        field: 'remarks'
+    },
+    status: {
+        type: DataTypes.STRING(50),
+        allowNull: false,
+        defaultValue: 'Completed',
+        field: 'status'
+    }
+}, {
+    tableName: 'inventory_returns',
+    timestamps: true,
+    underscored: true
+});
+
 module.exports = {
     Indent,
     IndentMaterial,
@@ -585,5 +673,7 @@ module.exports = {
     GatePassItem,
     Inward,
     InwardItem,
-    CartItem
+    CartItem,
+    InventoryReturn
 };
+

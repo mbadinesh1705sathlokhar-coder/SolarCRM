@@ -36,6 +36,7 @@ export interface Project {
   systemType: 'Ongrid' | 'offgrid' | 'Hybrid' | 'On Grid' | 'Off Grid' | string;
   siteCategory: 'TATA SPG' | 'Waree' | 'Waaree' | 'Premier' | 'Other' | string;
   clientType: 'Individual' | 'Company' | 'Institutional' | string;
+  source?: 'Campaigns' | 'OTHERS' | string;
   saleType: string;
   orderBy: 'K KARTHIKEYAN' | 'K SATHISH' | 'S KARTHIKEYAN' | 'SOUNDARARAJAN M' | 'V SHARATH' | string;
   leadBy?: string;

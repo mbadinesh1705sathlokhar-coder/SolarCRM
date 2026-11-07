@@ -194,12 +194,20 @@
             </td>
             <td class="font-mono small text-nowrap">{{ formatDate(lead.leadDate) }}</td>
             <td>
-              <a *ngIf="canEditLead()" href="javascript:void(0)" class="fw-bold text-dark text-decoration-none d-flex align-items-center" (click)="openEditModal(lead)" title="Click to edit lead">
-                <i class="bi bi-person-fill text-teal me-1"></i>{{ lead.leadName }}
-              </a>
-              <span *ngIf="!canEditLead()" class="fw-bold text-dark d-flex align-items-center">
-                <i class="bi bi-person-fill text-teal me-1"></i>{{ lead.leadName }}
-              </span>
+              <div class="d-flex align-items-center gap-1.5 flex-wrap">
+                <a *ngIf="canEditLead()" href="javascript:void(0)" class="fw-bold text-dark text-decoration-none d-flex align-items-center" (click)="openEditModal(lead)" title="Click to edit lead">
+                  <i class="bi bi-person-fill text-teal me-1"></i>{{ lead.leadName }}
+                </a>
+                <span *ngIf="!canEditLead()" class="fw-bold text-dark d-flex align-items-center">
+                  <i class="bi bi-person-fill text-teal me-1"></i>{{ lead.leadName }}
+                </span>
+                <span *ngIf="lead.saleType && lead.saleType !== 'B2C'"
+                      class="badge bg-primary-subtle text-primary border border-primary-subtle px-1.5 py-0.5"
+                      style="font-size: 0.7rem;"
+                      title="Sale Type / Campaign Source">
+                  <i class="bi bi-megaphone me-1"></i>{{ lead.saleType }}
+                </span>
+              </div>
             </td>
             <td class="small text-truncate" style="max-width: 160px;" [title]="lead.leadLocation">
               <i class="bi bi-geo-alt text-muted me-1"></i>{{ lead.leadLocation || '—' }}
@@ -292,16 +300,24 @@
             </td>
             <td class="font-mono small text-nowrap">{{ formatDate(opp.leadDate) }}</td>
             <td>
-              <span *ngIf="opp.leadStatus === 'Order Won'" class="fw-bold text-dark d-inline-flex align-items-center gap-1" title="Order Won opportunity is confirmed and locked from editing">
-                {{ opp.leadName }}
-                <i class="bi bi-lock-fill text-muted" style="font-size: 0.72rem;"></i>
-              </span>
-              <a *ngIf="opp.leadStatus !== 'Order Won' && canEditOpportunity()" href="javascript:void(0)" class="fw-bold text-dark text-decoration-none" (click)="openEditModal(opp)" title="Click to edit opportunity">
-                {{ opp.leadName }}
-              </a>
-              <span *ngIf="opp.leadStatus !== 'Order Won' && !canEditOpportunity()" class="fw-bold text-dark">
-                {{ opp.leadName }}
-              </span>
+              <div class="d-flex align-items-center gap-1.5 flex-wrap">
+                <span *ngIf="opp.leadStatus === 'Order Won'" class="fw-bold text-dark d-inline-flex align-items-center gap-1" title="Order Won opportunity is confirmed and locked from editing">
+                  {{ opp.leadName }}
+                  <i class="bi bi-lock-fill text-muted" style="font-size: 0.72rem;"></i>
+                </span>
+                <a *ngIf="opp.leadStatus !== 'Order Won' && canEditOpportunity()" href="javascript:void(0)" class="fw-bold text-dark text-decoration-none" (click)="openEditModal(opp)" title="Click to edit opportunity">
+                  {{ opp.leadName }}
+                </a>
+                <span *ngIf="opp.leadStatus !== 'Order Won' && !canEditOpportunity()" class="fw-bold text-dark">
+                  {{ opp.leadName }}
+                </span>
+                <span *ngIf="opp.saleType && opp.saleType !== 'B2C'"
+                      class="badge bg-primary-subtle text-primary border border-primary-subtle px-1.5 py-0.5"
+                      style="font-size: 0.7rem;"
+                      title="Sale Type / Campaign Source">
+                  <i class="bi bi-megaphone me-1"></i>{{ opp.saleType }}
+                </span>
+              </div>
             </td>
 
             <!-- Oppurtunity_status -->
@@ -534,6 +550,96 @@
         </div>
       </div>
 
+      <!-- 4) Total Calls Card -->
+      <div class="col-12 col-sm-6 col-xl-3">
+        <div class="card metric-card border-0 shadow-sm rounded-3 h-100 cursor-pointer border-start border-4 border-indigo"
+             style="border-color: #6366f1 !important;"
+             [class.opacity-75]="!activeDashboardRecord"
+             (click)="activeDashboardRecord && openWeeklyDetailModal(activeDashboardRecord, 'calls')"
+             title="Click to view logged calls">
+          <div class="card-body p-3.5 d-flex align-items-center justify-content-between">
+            <div>
+              <div class="text-muted small fw-semibold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.04em;">
+                Total Calls
+              </div>
+              <div class="metric-number fw-bold my-1 font-mono" style="color: #4f46e5;">
+                {{ activeDashboardRecord ? activeDashboardRecord.callsCount : 0 }} Calls
+              </div>
+              <div class="small text-muted" style="font-size: 0.72rem;">
+                Logged Call Records
+              </div>
+            </div>
+            <div class="metric-icon-box" style="background-color: #e0e7ff; color: #4f46e5;">
+              <i class="bi bi-telephone-fill fs-4"></i>
+            </div>
+          </div>
+          <div class="card-footer bg-transparent border-0 pt-0 pb-2.5 px-3.5 d-flex align-items-center justify-content-between small" style="color: #4f46e5; font-size: 0.74rem;">
+            <span>{{ activeDashboardRecord ? 'View Call Logs' : 'Pick dates above' }}</span>
+            <i class="bi bi-arrow-right"></i>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5) Meetings Assigned Card -->
+      <div class="col-12 col-sm-6 col-xl-4">
+        <div class="card metric-card border-0 shadow-sm rounded-3 h-100 cursor-pointer border-start border-4 border-info"
+             style="border-color: #0284c7 !important;"
+             [class.opacity-75]="!activeDashboardRecord"
+             (click)="activeDashboardRecord && openWeeklyDetailModal(activeDashboardRecord, 'meetings')"
+             title="Click to view scheduled meetings">
+          <div class="card-body p-3.5 d-flex align-items-center justify-content-between">
+            <div>
+              <div class="text-muted small fw-semibold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.04em;">
+                Meetings Assigned
+              </div>
+              <div class="metric-number fw-bold my-1 font-mono" style="color: #0284c7;">
+                {{ activeDashboardRecord ? activeDashboardRecord.meetingsCount : 0 }} Meetings
+              </div>
+              <div class="small text-muted" style="font-size: 0.72rem;">
+                Scheduled & Assigned
+              </div>
+            </div>
+            <div class="metric-icon-box" style="background-color: #e0f2fe; color: #0284c7;">
+              <i class="bi bi-calendar-check-fill fs-4"></i>
+            </div>
+          </div>
+          <div class="card-footer bg-transparent border-0 pt-0 pb-2.5 px-3.5 d-flex align-items-center justify-content-between small" style="color: #0284c7; font-size: 0.74rem;">
+            <span>{{ activeDashboardRecord ? 'View Meetings' : 'Pick dates above' }}</span>
+            <i class="bi bi-arrow-right"></i>
+          </div>
+        </div>
+      </div>
+
+      <!-- 6) Tasks Count Card -->
+      <div class="col-12 col-sm-6 col-xl-4">
+        <div class="card metric-card border-0 shadow-sm rounded-3 h-100 cursor-pointer border-start border-4 border-warning"
+             style="border-color: #d97706 !important;"
+             [class.opacity-75]="!activeDashboardRecord"
+             (click)="activeDashboardRecord && openWeeklyDetailModal(activeDashboardRecord, 'tasks')"
+             title="Click to view assigned tasks">
+          <div class="card-body p-3.5 d-flex align-items-center justify-content-between">
+            <div>
+              <div class="text-muted small fw-semibold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.04em;">
+                Tasks Count
+              </div>
+              <div class="metric-number fw-bold my-1 font-mono" style="color: #d97706;">
+                {{ activeDashboardRecord ? activeDashboardRecord.tasksCount : 0 }} Tasks
+              </div>
+              <div class="small text-muted" style="font-size: 0.72rem;">
+                Pending & Scheduled Tasks
+              </div>
+            </div>
+            <div class="metric-icon-box" style="background-color: #fef3c7; color: #d97706;">
+              <i class="bi bi-check-square-fill fs-4"></i>
+            </div>
+          </div>
+          <div class="card-footer bg-transparent border-0 pt-0 pb-2.5 px-3.5 d-flex align-items-center justify-content-between small" style="color: #d97706; font-size: 0.74rem;">
+            <span>{{ activeDashboardRecord ? 'View Task List' : 'Pick dates above' }}</span>
+            <i class="bi bi-arrow-right"></i>
+          </div>
+        </div>
+      </div>
+
       <!-- 4) No. of PO/WO Card -->
       <div class="col-12 col-sm-6 col-xl-4">
         <div class="card metric-card border-0 shadow-sm rounded-3 h-100 cursor-pointer border-start border-4 border-warning"
@@ -671,26 +777,29 @@
         <table class="table table-hover align-middle mb-0 custom-table">
           <thead class="table-light text-uppercase fs-8 text-secondary border-bottom">
             <tr>
-              <th style="width: 200px;" class="text-center">Week Range</th>
-              <th class="text-center" style="width: 130px;">Awarded Sites</th>
-              <th class="text-end" style="width: 170px;">Awarded Value</th>
-              <th class="text-end" style="width: 180px;">Client Payment</th>
-              <th class="text-center" style="width: 100px;">PO/WO</th>
-              <th class="text-center" style="width: 100px;">Gatepass</th>
-              <th class="text-center" style="width: 100px;">Indents</th>
-              <th class="text-center" style="width: 100px;">Cart Orders</th>
+              <th style="width: 170px;" class="text-center">Week Range</th>
+              <th class="text-center" style="width: 110px;">Awarded Sites</th>
+              <th class="text-end" style="width: 140px;">Awarded Value</th>
+              <th class="text-end" style="width: 140px;">Client Payment</th>
+              <th class="text-center" style="width: 80px;">Calls</th>
+              <th class="text-center" style="width: 85px;">Meetings</th>
+              <th class="text-center" style="width: 80px;">Tasks</th>
+              <th class="text-center" style="width: 80px;">PO/WO</th>
+              <th class="text-center" style="width: 80px;">Gatepass</th>
+              <th class="text-center" style="width: 80px;">Indents</th>
+              <th class="text-center" style="width: 85px;">Cart Orders</th>
             </tr>
           </thead>
           <tbody>
             <tr *ngIf="dashboardLoading">
-              <td colspan="8" class="text-center py-5">
+              <td colspan="11" class="text-center py-5">
                 <div class="spinner-border text-primary spinner-border-sm me-2" role="status"></div>
                 <span class="text-muted">Loading sales performance data...</span>
               </td>
             </tr>
             <!-- Empty state when no dates picked -->
             <tr *ngIf="!dashboardLoading && (!dashboardFromDate || !dashboardToDate)">
-              <td colspan="8" class="text-center py-5">
+              <td colspan="11" class="text-center py-5">
                 <div class="py-4">
                   <div class="d-inline-flex align-items-center justify-content-center bg-light rounded-circle p-3 mb-2 border">
                     <i class="bi bi-calendar3-range fs-2 text-primary"></i>
@@ -702,7 +811,7 @@
             </tr>
             <!-- Empty state when dates picked but 0 matching records -->
             <tr *ngIf="!dashboardLoading && dashboardFromDate && dashboardToDate && filteredWeeklyRecords.length === 0">
-              <td colspan="8" class="text-center py-5">
+              <td colspan="11" class="text-center py-5">
                 <div class="py-4">
                   <div class="d-inline-flex align-items-center justify-content-center bg-light rounded-circle p-3 mb-2 border">
                     <i class="bi bi-calendar-x fs-2 text-secondary"></i>
@@ -746,6 +855,30 @@
               <td class="text-end font-mono fw-bold fs-7" [ngClass]="w.clientPaymentReceived > 0 ? 'text-primary' : 'text-muted'">
                 <span *ngIf="w.clientPaymentReceived > 0">₹ {{ w.clientPaymentReceived | number:'1.2-2' }}</span>
                 <span *ngIf="w.clientPaymentReceived === 0" class="text-muted small">₹ 0.00</span>
+              </td>
+
+              <!-- Total Calls -->
+              <td class="text-center font-mono fw-bold fs-7">
+                <span *ngIf="w.callsCount > 0" class="badge px-2 py-1 border" style="background-color: #e0e7ff; color: #4338ca; border-color: #c7d2fe !important;">
+                  {{ w.callsCount }}
+                </span>
+                <span *ngIf="!w.callsCount" class="text-muted small">0</span>
+              </td>
+
+              <!-- Meetings Assigned -->
+              <td class="text-center font-mono fw-bold fs-7">
+                <span *ngIf="w.meetingsCount > 0" class="badge px-2 py-1 border" style="background-color: #e0f2fe; color: #0284c7; border-color: #bae6fd !important;">
+                  {{ w.meetingsCount }}
+                </span>
+                <span *ngIf="!w.meetingsCount" class="text-muted small">0</span>
+              </td>
+
+              <!-- Tasks Count -->
+              <td class="text-center font-mono fw-bold fs-7">
+                <span *ngIf="w.tasksCount > 0" class="badge px-2 py-1 border" style="background-color: #fef3c7; color: #b45309; border-color: #fde68a !important;">
+                  {{ w.tasksCount }}
+                </span>
+                <span *ngIf="!w.tasksCount" class="text-muted small">0</span>
               </td>
 
               <!-- No. of PO/WO -->
@@ -827,6 +960,33 @@
                         (click)="weeklyDetailActiveTab = 'payments'">
                   <i class="bi bi-wallet2 me-1"></i>
                   Client Payments ({{ weeklyDetailRecord.paymentsList.length }}) &bull; ₹ {{ weeklyDetailRecord.clientPaymentReceived | number:'1.0-0' }}
+                </button>
+              </li>
+              <li class="nav-item">
+                <button class="nav-link fw-semibold px-3 py-2 border-0 rounded-top"
+                        [class.active]="weeklyDetailActiveTab === 'calls'"
+                        style="color: #4338ca;"
+                        (click)="weeklyDetailActiveTab = 'calls'">
+                  <i class="bi bi-telephone-fill me-1"></i>
+                  Calls ({{ weeklyDetailRecord.callsCount || 0 }})
+                </button>
+              </li>
+              <li class="nav-item">
+                <button class="nav-link fw-semibold px-3 py-2 border-0 rounded-top"
+                        [class.active]="weeklyDetailActiveTab === 'meetings'"
+                        style="color: #0284c7;"
+                        (click)="weeklyDetailActiveTab = 'meetings'">
+                  <i class="bi bi-calendar-event me-1"></i>
+                  Meetings ({{ weeklyDetailRecord.meetingsCount || 0 }})
+                </button>
+              </li>
+              <li class="nav-item">
+                <button class="nav-link fw-semibold px-3 py-2 border-0 rounded-top"
+                        [class.active]="weeklyDetailActiveTab === 'tasks'"
+                        style="color: #b45309;"
+                        (click)="weeklyDetailActiveTab = 'tasks'">
+                  <i class="bi bi-check2-square me-1"></i>
+                  Tasks ({{ weeklyDetailRecord.tasksCount || 0 }})
                 </button>
               </li>
               <li class="nav-item">
@@ -924,6 +1084,124 @@
                     <td><span class="badge bg-info-subtle text-info border">{{ pay.paymentMode }}</span></td>
                     <td class="small text-muted">{{ pay.remarks || pay.referenceNo || '—' }}</td>
                     <td class="text-end font-mono fw-bold text-primary">₹ {{ (pay.amount || 0) | number:'1.2-2' }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <!-- Tab: Calls -->
+            <div *ngIf="weeklyDetailActiveTab === 'calls'">
+              <div *ngIf="!weeklyDetailRecord.callsList || weeklyDetailRecord.callsList.length === 0" class="text-center py-4 text-muted">
+                <i class="bi bi-telephone-x fs-2 d-block mb-1 text-secondary"></i>
+                No calls logged in this week.
+              </div>
+              <table *ngIf="weeklyDetailRecord.callsList && weeklyDetailRecord.callsList.length > 0" class="table table-hover align-middle mb-0 custom-table bg-white rounded border">
+                <thead class="table-light text-uppercase fs-8 text-secondary">
+                  <tr>
+                    <th>Date & Time</th>
+                    <th>Client / Vendor</th>
+                    <th>Call Title</th>
+                    <th>Caller</th>
+                    <th>Phone</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr *ngFor="let call of weeklyDetailRecord.callsList">
+                    <td class="font-mono small">{{ formatDate(call.date) }} <span *ngIf="call.time" class="text-muted">({{ call.time }})</span></td>
+                    <td class="fw-bold text-dark">{{ call.clientVendorName }}</td>
+                    <td>{{ call.title }}</td>
+                    <td><span class="badge bg-light text-dark border">{{ call.callerName || '—' }}</span></td>
+                    <td class="font-mono small text-muted">{{ call.phoneNumber || '—' }}</td>
+                    <td><span class="badge px-2 py-1 font-mono border" style="background-color: #e0e7ff; color: #4338ca; border-color: #c7d2fe !important;">{{ call.status }}</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <!-- Tab: Meetings -->
+            <div *ngIf="weeklyDetailActiveTab === 'meetings'">
+              <div *ngIf="!weeklyDetailRecord.meetingsList || weeklyDetailRecord.meetingsList.length === 0" class="text-center py-4 text-muted">
+                <i class="bi bi-calendar-x fs-2 d-block mb-1 text-secondary"></i>
+                No meetings assigned / scheduled in this week.
+              </div>
+              <table *ngIf="weeklyDetailRecord.meetingsList && weeklyDetailRecord.meetingsList.length > 0" class="table table-hover align-middle mb-0 custom-table bg-white rounded border">
+                <thead class="table-light text-uppercase fs-8 text-secondary">
+                  <tr>
+                    <th>Date & Time</th>
+                    <th>Client Name</th>
+                    <th>Meeting Title / Purpose</th>
+                    <th>Assigned Staff</th>
+                    <th>Location</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr *ngFor="let m of weeklyDetailRecord.meetingsList">
+                    <td class="font-mono small">{{ formatDate(m.date) }} <span *ngIf="m.time" class="text-muted">({{ m.time }})</span></td>
+                    <td class="fw-bold text-dark">{{ m.clientName || '—' }}</td>
+                    <td>
+                      <div class="fw-semibold">{{ m.title || m.purpose }}</div>
+                      <span class="badge bg-light text-secondary border font-mono small" style="font-size: 0.7rem;">{{ m.purpose }}</span>
+                    </td>
+                    <td>
+                      <div *ngIf="m.engineer" class="small text-dark"><i class="bi bi-person me-1"></i>{{ m.engineer }}</div>
+                      <div *ngIf="m.coordinator" class="small text-muted"><i class="bi bi-people me-1"></i>{{ m.coordinator }}</div>
+                      <span *ngIf="!m.engineer && !m.coordinator" class="text-muted">—</span>
+                    </td>
+                    <td class="small text-muted">{{ m.location || '—' }}</td>
+                    <td>
+                      <span class="badge px-2 py-1 font-mono border"
+                            [ngClass]="m.status === 'Completed' ? 'bg-success-subtle text-success border-success-subtle' : (m.status === 'Cancelled' ? 'bg-danger-subtle text-danger border-danger-subtle' : 'bg-info-subtle text-info border-info-subtle')">
+                        {{ m.status || 'Scheduled' }}
+                      </span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <!-- Tab: Tasks -->
+            <div *ngIf="weeklyDetailActiveTab === 'tasks'">
+              <div *ngIf="!weeklyDetailRecord.tasksList || weeklyDetailRecord.tasksList.length === 0" class="text-center py-4 text-muted">
+                <i class="bi bi-check2-circle fs-2 d-block mb-1 text-secondary"></i>
+                No tasks assigned / due in this week.
+              </div>
+              <table *ngIf="weeklyDetailRecord.tasksList && weeklyDetailRecord.tasksList.length > 0" class="table table-hover align-middle mb-0 custom-table bg-white rounded border">
+                <thead class="table-light text-uppercase fs-8 text-secondary">
+                  <tr>
+                    <th>Due Date</th>
+                    <th>Task ID / Title</th>
+                    <th>Assigned To</th>
+                    <th>Priority</th>
+                    <th>Related To</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr *ngFor="let t of weeklyDetailRecord.tasksList">
+                    <td class="font-mono small">{{ formatDate(t.dueDate) }} <span *ngIf="t.time" class="text-muted">({{ t.time }})</span></td>
+                    <td>
+                      <div class="fw-bold text-dark">{{ t.title }}</div>
+                      <span *ngIf="t.taskId" class="badge bg-light text-muted border font-mono small" style="font-size: 0.68rem;">{{ t.taskId }}</span>
+                    </td>
+                    <td>
+                      <span class="badge bg-light text-dark border">{{ t.assignedTo || '—' }}</span>
+                      <div *ngIf="t.assignedFrom" class="small text-muted mt-0.5" style="font-size: 0.7rem;">From: {{ t.assignedFrom }}</div>
+                    </td>
+                    <td>
+                      <span class="badge px-2 py-1 font-mono border"
+                            [ngClass]="t.priority === 'High' ? 'bg-danger-subtle text-danger border-danger-subtle' : (t.priority === 'Medium' ? 'bg-warning-subtle text-warning-emphasis border-warning-subtle' : 'bg-secondary-subtle text-secondary border-secondary-subtle')">
+                        {{ t.priority }}
+                      </span>
+                    </td>
+                    <td class="small text-muted">{{ t.relatedTo || '—' }}</td>
+                    <td>
+                      <span class="badge px-2 py-1 font-mono border"
+                            [ngClass]="t.status === 'Completed' ? 'bg-success-subtle text-success border-success-subtle' : (t.status === 'In Progress' ? 'bg-primary-subtle text-primary border-primary-subtle' : 'bg-warning-subtle text-warning-emphasis border-warning-subtle')">
+                        {{ t.status }}
+                      </span>
+                    </td>
                   </tr>
                 </tbody>
               </table>

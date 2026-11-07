@@ -138,6 +138,12 @@ export class ProjectService {
     );
   }
 
+  bulkUploadPayments(payments: Partial<ClientPayment>[], replaceAll = true): Observable<{ success: boolean; message: string; count: number }> {
+    return this.http.post<{ success: boolean; message: string; count: number }>(`${this.ledgerUrl}/payments/bulk-upload`, { payments, replaceAll }).pipe(
+      tap(() => this.clearCache())
+    );
+  }
+
   createPayment(payment: Partial<ClientPayment>): Observable<{ success: boolean; message: string; data: ClientPayment; updatedProject?: any }> {
     return this.http.post<{ success: boolean; message: string; data: ClientPayment; updatedProject?: any }>(`${this.ledgerUrl}/payments`, payment).pipe(
       tap(res => {
@@ -257,6 +263,7 @@ export class ProjectService {
     fileName?: string;
     fileBase64?: string;
     termsPages?: string[];
+    detailedTerms?: any[];
     headerImageBase64?: string;
     footerImageBase64?: string;
     headerTextLines?: string[];

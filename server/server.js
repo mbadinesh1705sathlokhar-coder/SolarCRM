@@ -14,11 +14,13 @@ const { Campaign, CampaignLead, CampaignExpense } = require('./models/Campaign')
 const { Employee } = require('./models/Employee');
 const { OfficeVendor } = require('./models/OfficeVendor');
 const { VendorMaterialRate } = require('./models/VendorMaterialRate');
-const { Indent, IndentMaterial, WarehouseMaterial, GatePass, GatePassItem, CartItem } = require('./models/Inventory');
+const { Indent, IndentMaterial, WarehouseMaterial, GatePass, GatePassItem, Inward, InwardItem, CartItem, InventoryReturn } = require('./models/Inventory');
 const { MasterList, MasterListItem } = require('./models/MasterList');
 const { SitePlan } = require('./models/SitePlan');
 const { BomMaterialMaster } = require('./models/BomMaterialMaster');
 const { InvoiceBilling } = require('./models/InvoiceBilling');
+const { VendorPaymentQuote } = require('./models/VendorPaymentQuote');
+const { CostComparison } = require('./models/CostComparison');
 
 const projectRoutes = require('./routes/projectRoutes');
 const ledgerRoutes = require('./routes/ledgerRoutes');
@@ -33,6 +35,7 @@ const vendorRoutes = require('./routes/vendorRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
 const bomMaterialRoutes = require('./routes/bomMaterialRoutes');
 const invoiceBillingRoutes = require('./routes/invoiceBillingRoutes');
+const billingExtraRoutes = require('./routes/billingExtraRoutes');
 const { initReminderScheduler } = require('./services/reminderScheduler');
 const { seedLedgersIfEmpty } = require('./seedLedgers');
 const { seedInitialLeadsIfEmpty } = require('./controllers/salesController');
@@ -72,6 +75,8 @@ app.use('/api/vendors', vendorRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/bom-materials', bomMaterialRoutes);
 app.use('/api/invoice-billings', invoiceBillingRoutes);
+app.use('/api/billing-extra', billingExtraRoutes);
+app.use('/api/billing', billingExtraRoutes);
 
 const PORT = process.env.PORT || 2000;
 
@@ -140,6 +145,7 @@ async function ensureInventoryColumns() {
         await checkAndAdd('inventory_gate_pass_items', 'specification', 'VARCHAR(255) NULL');
         await checkAndAdd('inventory_gate_pass_items', 'po_wo_no', 'VARCHAR(100) NULL');
         await checkAndAdd('inventory_gate_passes', 'po_wo_no', 'VARCHAR(100) NULL');
+        await checkAndAdd('inventory_gate_passes', 'invoice_no', 'VARCHAR(100) NULL');
         await checkAndAdd('inventory_cart_items', 'invoice_no', 'VARCHAR(100) NULL');
         await checkAndAdd('inventory_cart_items', 'po_wo_no', 'VARCHAR(100) NULL');
         await checkAndAdd('inventory_inward_items', 'material_group', 'VARCHAR(150) NULL');

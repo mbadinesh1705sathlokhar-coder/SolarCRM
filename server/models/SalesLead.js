@@ -85,6 +85,12 @@ const SalesLead = conDb.define('SalesLead', {
         allowNull: true,
         defaultValue: 'Individual',
         field: 'client_type'
+    },
+    source: {
+        type: DataTypes.STRING(100),
+        allowNull: true,
+        defaultValue: 'OTHERS',
+        field: 'source'
     }
 }, {
     tableName: 'sales_leads',

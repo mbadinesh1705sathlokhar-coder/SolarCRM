@@ -522,6 +522,14 @@ export class AddListComponent implements OnInit {
       badgeColor: '#0ea5e9',
       columns: [
         {
+          key: 'vendor-name',
+          columnName: 'Vendor Name',
+          listTitle: 'Vendors',
+          category: 'Finances',
+          description: 'Approved vendor suppliers and service contractors',
+          defaultOptions: []
+        },
+        {
           key: 'vendor-materials',
           columnName: 'Materials & Equipment Supplied',
           listTitle: 'Materials',
@@ -749,6 +757,23 @@ export class AddListComponent implements OnInit {
     },
 
     // 5. Office Group
+    {
+      id: 'office-vendors',
+      group: 'Office',
+      title: 'Vendors',
+      icon: 'bi-truck',
+      badgeColor: '#0ea5e9',
+      columns: [
+        {
+          key: 'office-vendor-name',
+          columnName: 'Vendor Name',
+          listTitle: 'Vendors',
+          category: 'Office',
+          description: 'Approved vendor suppliers and service contractors',
+          defaultOptions: []
+        }
+      ]
+    },
     {
       id: 'office-employees',
       group: 'Office',
@@ -1029,7 +1054,7 @@ export class AddListComponent implements OnInit {
     }
 
     if (rows.length === 0) {
-      rows.push({ sectionId: 'sales-awarded', columnKey: 'proj-materials-group' });
+      rows.push({ sectionId: 'custom', columnKey: '__CUSTOM__' });
     }
 
     return rows;
@@ -1134,8 +1159,8 @@ export class AddListComponent implements OnInit {
     this.formTitle = '';
     this.formCategory = 'Activity';
     this.formDescription = '';
-    this.mappingRows = [{ sectionId: 'sales-awarded', columnKey: 'proj-materials-group' }];
-    this.isCustomColumn = false;
+    this.mappingRows = [{ sectionId: 'custom', columnKey: '__CUSTOM__' }];
+    this.isCustomColumn = true;
     this.formRows = [{ value: '' }];
     this.configNoticeText = '';
     this.isModalOpen = true;
@@ -1404,14 +1429,33 @@ export class AddListComponent implements OnInit {
     this.bomGroupSpecRows.splice(index, 1);
   }
 
+  get isVendorMode(): boolean {
+    const titleNorm = (this.formTitle || '').toLowerCase().trim();
+    if (titleNorm === 'vendors' || titleNorm === 'vendor' || titleNorm === 'vendor name' || titleNorm === 'vendor list' || titleNorm === 'vendor_name') {
+      return true;
+    }
+    return this.mappingRows.some(r => {
+      const keyNorm = (r.columnKey || '').toLowerCase().trim();
+      return keyNorm === 'vendor-name' || keyNorm === 'office-vendor-name';
+    });
+  }
+
   checkIfBomMaterialsMode(): void {
     const titleNorm = (this.formTitle || '').toLowerCase().trim();
+
+    // If Vendor list or mapped to Vendor Name, NEVER enter BOM or Material Group mode
+    if (this.isVendorMode) {
+      this.isMaterialGroupMode = false;
+      this.isBomMaterialsMode = false;
+      return;
+    }
+
     const hasMatGroupRow = this.mappingRows.some(r => {
       const keyNorm = (r.columnKey || '').toLowerCase().trim();
       return keyNorm === 'inv-materials-group' || keyNorm === 'proj-materials-group';
     });
 
-    if (titleNorm === 'material group' || titleNorm === 'materials group' || titleNorm === 'material_group' || (hasMatGroupRow && titleNorm !== 'bom')) {
+    if (titleNorm === 'material group' || titleNorm === 'materials group' || titleNorm === 'material_group' || (hasMatGroupRow && (titleNorm.includes('material') || !titleNorm))) {
       this.isMaterialGroupMode = true;
       this.isBomMaterialsMode = false;
       this.initMaterialGroupRows();
@@ -1423,7 +1467,7 @@ export class AddListComponent implements OnInit {
       const keyNorm = (r.columnKey || '').toLowerCase().trim();
       return keyNorm === 'inv-bom-specs' || keyNorm === 'proj-bom-specs' || keyNorm === 'bom-materials-group' || keyNorm === 'indent-materials';
     });
-    this.isBomMaterialsMode = (titleNorm === 'bom' || titleNorm === 'materials_' || titleNorm.includes('bom') || hasBomRow);
+    this.isBomMaterialsMode = (titleNorm === 'bom' || titleNorm === 'materials_' || titleNorm.includes('bom') || (hasBomRow && (titleNorm.includes('bom') || !titleNorm)));
     if (this.isBomMaterialsMode) {
       this.loadBomMaterialsData();
     }

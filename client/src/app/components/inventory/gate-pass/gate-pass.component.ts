@@ -251,11 +251,35 @@ export class GatePassComponent implements OnInit {
       (p.referenceNo && p.referenceNo.trim().toLowerCase() === rawPo)
     );
     if (matchingPo) {
+      if (matchingPo.invoiceNo && !this.passForm.invoiceNo) {
+        this.passForm.invoiceNo = matchingPo.invoiceNo;
+      }
       this.dispatchMaterials.forEach(m => {
         if (!m.poWoNo) {
           m.poWoNo = matchingPo.poWoNo;
-          if (matchingPo.invoiceNo && !m.invoiceNo) m.invoiceNo = matchingPo.invoiceNo;
-          if (matchingPo.vendorName && !m.vendorName) m.vendorName = matchingPo.vendorName;
+        }
+        if (matchingPo.invoiceNo && !m.invoiceNo) {
+          m.invoiceNo = matchingPo.invoiceNo;
+        }
+        if (matchingPo.vendorName && !m.vendorName) {
+          m.vendorName = matchingPo.vendorName;
+        }
+      });
+    } else {
+      this.dispatchMaterials.forEach(m => {
+        if (!m.poWoNo) m.poWoNo = poNo;
+      });
+    }
+    this.cdr.markForCheck();
+  }
+
+  onHeaderInvoiceChange(invNo: string): void {
+    this.passForm.invoiceNo = invNo;
+    const cleanInv = (invNo || '').trim();
+    if (cleanInv) {
+      this.dispatchMaterials.forEach(m => {
+        if (!m.invoiceNo) {
+          m.invoiceNo = cleanInv;
         }
       });
     }
@@ -274,12 +298,8 @@ export class GatePassComponent implements OnInit {
       if (matchingPo.invoiceNo && !m.invoiceNo) {
         m.invoiceNo = matchingPo.invoiceNo;
       }
-      if (matchingPo.vendorName) {
+      if (matchingPo.vendorName && !m.vendorName) {
         m.vendorName = matchingPo.vendorName;
-      }
-      if (matchingPo.amount && (!m.rate || m.rate === 0) && (m.quantity && m.quantity > 0)) {
-        m.rate = Math.round((matchingPo.amount / m.quantity) * 100) / 100;
-        this.calculateRowAmount(m);
       }
     }
     this.cdr.markForCheck();
@@ -495,10 +515,10 @@ export class GatePassComponent implements OnInit {
       const plannedQty = parseFloat(b.plannedQty) || 1;
       const dispQty = parseFloat(b.dispatchedQty) || 0;
       const remainingQty = Math.max(1, plannedQty - dispQty);
-      const r = Number(b.rate) || 0;
+      const r = Number(b.unitRate) || Number(b.rate) || 0;
       return {
         dispatchDate: defaultDate,
-        invoiceNo: b.invoiceRef || '',
+        invoiceNo: this.passForm.invoiceNo || b.invoiceRef || '',
         poWoNo: this.passForm.poWoNo || '',
         materialName: autoName,
         materialGroup: grp,
@@ -620,7 +640,11 @@ export class GatePassComponent implements OnInit {
       );
       if (match) {
         if (match.uom) m.unit = match.uom;
-        if (match.rate && (!m.rate || m.rate === 0)) m.rate = Number(match.rate);
+        const bomRate = Number(match.unitRate) || Number(match.rate) || 0;
+        if (bomRate > 0) {
+          m.rate = bomRate;
+          this.calculateRowAmount(m);
+        }
       }
     }
 
@@ -806,7 +830,7 @@ export class GatePassComponent implements OnInit {
 
   openEditModal(gp: GatePass): void {
     this.isEditMode = true;
-    this.passForm = { ...gp };
+    this.passForm = { ...gp, invoiceNo: gp.invoiceNo || '' };
     if (gp.clientName) {
       this.loadClientPos(gp.clientName);
     } else {
@@ -1011,6 +1035,11 @@ export class GatePassComponent implements OnInit {
       return;
     }
 
+    if (!this.passForm.poWoNo?.trim()) {
+      this.showToast('PO No. is required (e.g. SOLAR/SWH/150). Please select or enter a PO No.', 'danger');
+      return;
+    }
+
     if (this.passForm.clientName && !this.isClientBomUpdated()) {
       this.showToast(`Cannot save gate pass: BOM is not updated for ${this.passForm.clientName} in Awarded Sites. Please update BOM in Project Master first.`, 'danger');
       return;
@@ -1037,11 +1066,14 @@ export class GatePassComponent implements OnInit {
       return;
     }
 
-    // Ensure amount is calculated for all rows and PO is inherited
+    // Ensure amount is calculated for all rows and PO / Invoice are inherited
     validMaterials.forEach(m => {
       this.calculateRowAmount(m);
       if (!m.poWoNo && this.passForm.poWoNo) {
         m.poWoNo = this.passForm.poWoNo;
+      }
+      if (!m.invoiceNo && this.passForm.invoiceNo) {
+        m.invoiceNo = this.passForm.invoiceNo;
       }
     });
 
@@ -1129,6 +1161,7 @@ export class GatePassComponent implements OnInit {
     return {
       gatePassNo: '',
       poWoNo: '',
+      invoiceNo: '',
       gatePassDate: new Date().toISOString().substring(0, 10),
       descriptions: '',
       unit: 'Nos',
@@ -1281,7 +1314,8 @@ export class GatePassComponent implements OnInit {
     const overviewData = [
       ['Client / Site Name:', gp.clientName || '—', 'Dispatch Date:', this.formatDate(gp.gatePassDate)],
       ['Site Engineer:', gp.siteEngineer || '—', 'PO / WO No.:', gp.poWoNo || '—'],
-      ['Remarks / Dispatch:', gp.remarks || 'Site Material Dispatch', 'Total Materials:', `${gp.items?.length || (gp.descriptions ? 1 : 0)} Item(s)`]
+      ['Invoice No.:', gp.invoiceNo || '—', 'Total Materials:', `${gp.items?.length || (gp.descriptions ? 1 : 0)} Item(s)`],
+      ['Remarks / Dispatch:', gp.remarks || 'Site Material Dispatch', '', '']
     ];
 
     autoTable(doc, {
@@ -1320,7 +1354,7 @@ export class GatePassComponent implements OnInit {
             idx + 1,
             this.formatDate(it.dispatchDate || gp.gatePassDate),
             it.poWoNo || gp.poWoNo || '—',
-            it.invoiceNo || '—',
+            it.invoiceNo || gp.invoiceNo || '—',
             this.cleanMaterialName(it.materialName) || '—',
             it.unit || 'Nos',
             it.quantity || 0,
@@ -1335,7 +1369,7 @@ export class GatePassComponent implements OnInit {
             idx + 1,
             this.formatDate(it.dispatchDate || gp.gatePassDate),
             it.poWoNo || gp.poWoNo || '—',
-            it.invoiceNo || '—',
+            it.invoiceNo || gp.invoiceNo || '—',
             this.cleanMaterialName(it.materialName) || '—',
             it.unit || 'Nos',
             it.quantity || 0

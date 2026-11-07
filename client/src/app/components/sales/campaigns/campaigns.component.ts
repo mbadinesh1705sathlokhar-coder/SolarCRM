@@ -401,6 +401,9 @@ export class CampaignsComponent implements OnInit, AfterViewInit, OnDestroy {
     if (this.campaignForm.id) {
       this.leadForm.campaignId = this.campaignForm.id;
     }
+    if (this.campaignForm.campaignName) {
+      (this.leadForm as any).saleType = this.campaignForm.campaignName.trim();
+    }
   }
 
   editLeadInModal(lead: CampaignLead): void {
@@ -445,6 +448,10 @@ export class CampaignsComponent implements OnInit, AfterViewInit, OnDestroy {
         error: () => this.showToast('Failed to update lead.', 'danger')
       });
     } else {
+      const activeName = (this.campaignForm.campaignName || this.selectedCampaign?.campaignName || '').trim();
+      if (activeName) {
+        (this.leadForm as any).saleType = activeName;
+      }
       this.campaignService.createCampaignLead(campaignId, this.leadForm).subscribe({
         next: (res) => {
           if (res.success) {
@@ -682,6 +689,9 @@ export class CampaignsComponent implements OnInit, AfterViewInit, OnDestroy {
     this.isEditLeadMode = false;
     this.leadForm = this.getEmptyLead();
     this.leadForm.campaignId = this.selectedCampaign.id;
+    if (this.selectedCampaign.campaignName) {
+      (this.leadForm as any).saleType = this.selectedCampaign.campaignName.trim();
+    }
     this.isLeadModalOpen = true;
   }
 
@@ -854,6 +864,10 @@ export class CampaignsComponent implements OnInit, AfterViewInit, OnDestroy {
       });
     } else {
       if (!this.selectedCampaign?.id) return;
+      const activeName = (this.selectedCampaign?.campaignName || this.campaignForm.campaignName || '').trim();
+      if (activeName) {
+        (this.leadForm as any).saleType = activeName;
+      }
       this.campaignService.createCampaignLead(this.selectedCampaign.id, this.leadForm).subscribe({
         next: (res) => {
           if (res.success) {

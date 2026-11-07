@@ -285,7 +285,8 @@ exports.createLead = async (req, res) => {
             systemType,
             siteCategory,
             saleType,
-            clientType
+            clientType,
+            source
         } = req.body;
 
         if (!leadName || !leadName.trim()) {
@@ -317,7 +318,8 @@ exports.createLead = async (req, res) => {
             systemType: systemType || 'Ongrid',
             siteCategory: siteCategory || 'TATA SPG',
             saleType: saleType || 'B2C',
-            clientType: clientType || 'Individual'
+            clientType: clientType || 'Individual',
+            source: source || 'OTHERS'
         });
 
         res.status(201).json({
@@ -366,7 +368,8 @@ exports.updateLead = async (req, res) => {
             systemType,
             siteCategory,
             saleType,
-            clientType
+            clientType,
+            source
         } = req.body;
 
         // Order Won records are confirmed Awarded Sites and permanently locked from status changes
@@ -391,7 +394,8 @@ exports.updateLead = async (req, res) => {
             systemType: systemType !== undefined ? systemType : lead.systemType,
             siteCategory: siteCategory !== undefined ? siteCategory : lead.siteCategory,
             saleType: saleType !== undefined ? saleType : lead.saleType,
-            clientType: clientType !== undefined ? clientType : lead.clientType
+            clientType: clientType !== undefined ? clientType : lead.clientType,
+            source: source !== undefined ? source : lead.source
         });
 
         res.json({
