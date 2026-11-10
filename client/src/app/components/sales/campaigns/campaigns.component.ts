@@ -1129,6 +1129,10 @@ export class CampaignsComponent implements OnInit, AfterViewInit, OnDestroy {
     }
   }
 
+  isAdmin(): boolean {
+    return this.authService.isAdmin();
+  }
+
   canAdd(): boolean {
     return this.authService.canAdd('campaigns') || this.authService.canAdd('sales');
   }

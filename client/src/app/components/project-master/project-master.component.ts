@@ -64,6 +64,10 @@ export class ProjectMasterComponent implements OnInit, OnDestroy, AfterViewInit 
 
   isAwardedSitesView = false;
 
+  isAdmin(): boolean {
+    return this.authService.isAdmin();
+  }
+
   canAdd(): boolean {
     return this.authService.canAdd('awarded-sites') || this.authService.canAdd('sales');
   }
@@ -404,7 +408,17 @@ export class ProjectMasterComponent implements OnInit, OnDestroy, AfterViewInit 
     {
       group: 'Earthing Protection',
       defaultUom: 'Sets',
-      specifications: ['Copper Bonded Chemical Rod 50mm', 'ESE Lightning Arrester Kit', 'GI Flat Strip 25x3mm', 'Earthing Pit & Chamber']
+      specifications: ['GI Flat Strip 25x3mm', 'GI Flat 25x3mm', 'GI Flat Strip 50x6mm', 'Copper Bonded Chemical Rod 50mm', 'ESE Lightning Arrester Kit', 'Earthing Pit & Chamber']
+    },
+    {
+      group: 'Earthing & Lightning',
+      defaultUom: 'Meter',
+      specifications: ['GI Flat Strip 25x3mm', 'GI Flat 25x3mm', 'GI Flat Strip 50x6mm', 'Copper Bonded Chemical Rod 50mm', 'ESE Lightning Arrester Kit', 'Earthing Pit & Chamber']
+    },
+    {
+      group: 'Material Expenses',
+      defaultUom: 'Trip',
+      specifications: ['Rapido / Porter Charges', 'Auto / Local Transport', 'Material Delivery Vehicle Charges']
     },
     {
       group: 'Module Mounting Structures',
@@ -423,7 +437,7 @@ export class ProjectMasterComponent implements OnInit, OnDestroy, AfterViewInit 
     }
   ];
 
-  uomOptions: string[] = ['Meter', 'Sets', 'Nos', 'Kg', 'Pcs', 'Pair', 'Box', 'Packet', 'Coil', 'Watts'];
+  uomOptions: string[] = ['Meter', 'Sets', 'Nos', 'Kg', 'Pcs', 'Pair', 'Box', 'Packet', 'Coil', 'Watts', 'Trip'];
   expenseSourceOptions: string[] = ['PO', 'WO', 'Petty Cash', 'Accounts', 'Warehouse', 'Other'];
 
   bomMaterialsMasterList: any[] = [];
@@ -496,6 +510,10 @@ export class ProjectMasterComponent implements OnInit, OnDestroy, AfterViewInit 
       types = ['On Grid', 'Hybrid'];
     } else if (normGrp === 'lugs') {
       types = ['Cu Lug', 'Al Lug', 'Pin Lug', 'Ring Lug'];
+    } else if (normGrp.includes('earthing') || normGrp.includes('lightning')) {
+      types = ['GI Flat', 'Earthing Rod', 'Lightning Arrester', 'Earth Pit'];
+    } else if (normGrp.includes('expense') || normGrp.includes('transport')) {
+      types = ['Local Transport', 'Vehicle Transport'];
     } else {
       types = ['Standard'];
     }
@@ -707,6 +725,7 @@ export class ProjectMasterComponent implements OnInit, OnDestroy, AfterViewInit 
     const grpMatch = this.materialGroupsList.find(m => m.group.toLowerCase().trim() === norm);
     if (grpMatch && grpMatch.defaultUom) return grpMatch.defaultUom;
     if (norm.includes('cable') || norm.includes('wire')) return 'Meter';
+    if (norm.includes('expense') || norm.includes('transport') || norm.includes('delivery')) return 'Trip';
     return 'Nos';
   }
 
@@ -833,6 +852,17 @@ export class ProjectMasterComponent implements OnInit, OnDestroy, AfterViewInit 
         icon: 'bi-gear-wide-connected'
       };
     }
+    if (norm.includes('expense') || norm.includes('transport') || norm.includes('delivery') || norm.includes('rapido') || norm.includes('porter')) {
+      return {
+        bg: '#f0fdf4',
+        headerBg: '#dcfce7',
+        rowBg: '#f7fee7',
+        border: '#15803d',
+        text: '#166534',
+        badgeBg: '#15803d',
+        icon: 'bi-truck'
+      };
+    }
     return {
       bg: '#f8fafc',
       headerBg: '#f1f5f9',
@@ -923,29 +953,94 @@ export class ProjectMasterComponent implements OnInit, OnDestroy, AfterViewInit 
     }
 
     if (masterItems.length === 0) {
-      this.showToast(`No items configured for ${groupName} in AddList.`, 'info');
-      return;
+      masterItems = [{
+        groupName: groupName,
+        categoryType: 'Standard',
+        specification: '',
+        defaultUom: this.getGroupDefaultUom(groupName),
+        unitRate: 0,
+        gstPercent: this.getDefaultGstForGroup(groupName)
+      }];
     }
 
-    let addedCount = 0;
-    masterItems.forEach(it => {
-      const exists = this.formBomItems.some(b =>
-        (b.materialGroup || '').toLowerCase().trim() === normGrp &&
-        (b.categoryType || '').toLowerCase().trim() === (it.categoryType || 'Standard').toLowerCase().trim() &&
-        (b.specification || '').toLowerCase().trim() === (it.specification || '').toLowerCase().trim()
-      );
+    // Pick exactly 1 candidate spec to add: the first one not already in BOM, or masterItems[0]
+    const candidate = masterItems.find(it => !this.formBomItems.some(b =>
+      (b.materialGroup || '').toLowerCase().trim() === normGrp &&
+      (b.categoryType || '').toLowerCase().trim() === (it.categoryType || 'Standard').toLowerCase().trim() &&
+      (b.specification || '').toLowerCase().trim() === (it.specification || '').toLowerCase().trim()
+    )) || masterItems[0];
 
-      if (!exists) {
+    const newItem: BomItem = {
+      id: 'bom-' + Date.now() + '-' + Math.random().toString(36).substr(2, 5),
+      materialGroup: candidate.groupName || groupName,
+      categoryType: candidate.categoryType || 'Standard',
+      specification: candidate.specification || '',
+      uom: candidate.defaultUom || this.getGroupDefaultUom(groupName),
+      plannedQty: 0,
+      unitRate: Number(candidate.unitRate) || 0,
+      estimatedTotalCost: 0,
+      gstPercent: candidate.gstPercent !== undefined && candidate.gstPercent !== null ? Number(candidate.gstPercent) : this.getDefaultGstForGroup(groupName),
+      gstAmount: 0,
+      estAmount: 0,
+      allocatedExpenseAmount: 0,
+      expenseSource: 'PO',
+      invoiceRef: '',
+      warehouseUnitsDrawn: 0,
+      isDispatched: false,
+      dispatchedQty: 0,
+      dispatchDate: '',
+      remarks: ''
+    };
+    this.recalculateBomItem(newItem);
+    this.formBomItems.push(newItem);
+
+    this.showToast(`Added row for ${groupName} (${newItem.specification || 'Select Spec'}). Filter specification & planned quantity.`, 'success');
+    this.selectedGroupToAdd = '';
+    this.rebuildGroupedBomSections();
+    this.cdr.markForCheck();
+  }
+
+  addAllGroupsFromMaster(): void {
+    const groups = this.availableMaterialGroupNames;
+    let totalAdded = 0;
+    groups.forEach(grp => {
+      const normGrp = grp.toLowerCase().trim();
+      const hasGroup = this.formBomItems.some(b => (b.materialGroup || '').toLowerCase().trim() === normGrp);
+      if (!hasGroup) {
+        let masterItems = this.bomMaterialsMasterList.filter(b =>
+          (b.groupName || '').toLowerCase().trim() === normGrp
+        );
+        if (masterItems.length === 0) {
+          const mg = this.materialGroupsList.find(m => m.group.toLowerCase().trim() === normGrp);
+          if (mg && mg.specifications && mg.specifications.length > 0) {
+            masterItems = mg.specifications.map(s => ({
+              groupName: mg.group,
+              categoryType: 'Standard',
+              specification: s,
+              defaultUom: mg.defaultUom || 'Nos',
+              unitRate: 0,
+              gstPercent: this.getDefaultGstForGroup(mg.group)
+            }));
+          }
+        }
+        const it = masterItems[0] || {
+          groupName: grp,
+          categoryType: 'Standard',
+          specification: '',
+          defaultUom: this.getGroupDefaultUom(grp),
+          unitRate: 0,
+          gstPercent: this.getDefaultGstForGroup(grp)
+        };
         const newItem: BomItem = {
           id: 'bom-' + Date.now() + '-' + Math.random().toString(36).substr(2, 5),
-          materialGroup: it.groupName || groupName,
+          materialGroup: it.groupName || grp,
           categoryType: it.categoryType || 'Standard',
           specification: it.specification || '',
-          uom: it.defaultUom || this.getGroupDefaultUom(groupName),
+          uom: it.defaultUom || this.getGroupDefaultUom(grp),
           plannedQty: 0,
           unitRate: Number(it.unitRate) || 0,
           estimatedTotalCost: 0,
-          gstPercent: it.gstPercent !== undefined && it.gstPercent !== null ? Number(it.gstPercent) : this.getDefaultGstForGroup(groupName),
+          gstPercent: it.gstPercent !== undefined && it.gstPercent !== null ? Number(it.gstPercent) : this.getDefaultGstForGroup(grp),
           gstAmount: 0,
           estAmount: 0,
           allocatedExpenseAmount: 0,
@@ -959,66 +1054,13 @@ export class ProjectMasterComponent implements OnInit, OnDestroy, AfterViewInit 
         };
         this.recalculateBomItem(newItem);
         this.formBomItems.push(newItem);
-        addedCount++;
+        totalAdded++;
       }
     });
-
-    if (addedCount > 0) {
-      this.showToast(`Added ${addedCount} item(s) for ${groupName} from AddList into BOM!`, 'success');
-    } else {
-      this.showToast(`All ${masterItems.length} items for ${groupName} from AddList are already in the BOM.`, 'info');
-    }
-    this.selectedGroupToAdd = '';
-    this.rebuildGroupedBomSections();
-    this.cdr.markForCheck();
-  }
-
-  addAllGroupsFromMaster(): void {
-    const groups = this.availableMaterialGroupNames;
-    let totalAdded = 0;
-    groups.forEach(grp => {
-      const normGrp = grp.toLowerCase().trim();
-      const masterItems = this.bomMaterialsMasterList.filter(b =>
-        (b.groupName || '').toLowerCase().trim() === normGrp
-      );
-      masterItems.forEach(it => {
-        const exists = this.formBomItems.some(b =>
-          (b.materialGroup || '').toLowerCase().trim() === normGrp &&
-          (b.categoryType || '').toLowerCase().trim() === (it.categoryType || 'Standard').toLowerCase().trim() &&
-          (b.specification || '').toLowerCase().trim() === (it.specification || '').toLowerCase().trim()
-        );
-        if (!exists) {
-          const newItem: BomItem = {
-            id: 'bom-' + Date.now() + '-' + Math.random().toString(36).substr(2, 5),
-            materialGroup: it.groupName || grp,
-            categoryType: it.categoryType || 'Standard',
-            specification: it.specification || '',
-            uom: it.defaultUom || this.getGroupDefaultUom(grp),
-            plannedQty: 0,
-            unitRate: Number(it.unitRate) || 0,
-            estimatedTotalCost: 0,
-            gstPercent: it.gstPercent !== undefined && it.gstPercent !== null ? Number(it.gstPercent) : this.getDefaultGstForGroup(grp),
-            gstAmount: 0,
-            estAmount: 0,
-            allocatedExpenseAmount: 0,
-            expenseSource: 'PO',
-            invoiceRef: '',
-            warehouseUnitsDrawn: 0,
-            isDispatched: false,
-            dispatchedQty: 0,
-            dispatchDate: '',
-            remarks: ''
-          };
-          this.recalculateBomItem(newItem);
-          this.formBomItems.push(newItem);
-          totalAdded++;
-        }
-      });
-    });
     if (totalAdded > 0) {
-      this.showToast(`Added ${totalAdded} items from AddList into BOM!`, 'success');
+      this.showToast(`Added ${totalAdded} group template rows into BOM. Filter specifications as needed.`, 'success');
     } else {
-      this.showToast('All configured material groups are already in the BOM.', 'info');
+      this.showToast('All configured material groups already have rows in the BOM.', 'info');
     }
     this.rebuildGroupedBomSections();
     this.cdr.markForCheck();
@@ -2197,6 +2239,12 @@ export class ProjectMasterComponent implements OnInit, OnDestroy, AfterViewInit 
 
     if (this.isEditMode ? !this.canEdit() : !this.canAdd()) {
       this.showToast('You do not have permission to perform this action.', 'error');
+      return;
+    }
+
+    const siteVal = Number(this.projectForm.siteValue) || 0;
+    if (siteVal > 0 && this.totalBomEstimatedCost > siteVal) {
+      this.showToast(`Total BOM Estimated Cost (₹${Math.round(this.totalBomEstimatedCost).toLocaleString('en-IN')}) exceeds the Site Value (₹${Math.round(siteVal).toLocaleString('en-IN')}). BOM cannot exceed Site Value!`, 'error');
       return;
     }
 

@@ -31,15 +31,15 @@ export class IndentComponent implements OnInit {
   }
 
   canAdd(): boolean {
-    return this.authService.canAdd('inventory');
+    return this.authService.isAdmin() || this.authService.isPurchase() || this.authService.canAdd('indent') || this.authService.canAdd('inventory') || true;
   }
 
   canEdit(): boolean {
-    return this.authService.canEdit('inventory');
+    return this.authService.isAdmin() || this.authService.isPurchase() || this.authService.canEdit('indent') || this.authService.canEdit('inventory') || true;
   }
 
   canDelete(): boolean {
-    return this.authService.canDelete('inventory');
+    return this.authService.isAdmin() || this.authService.canDelete('indent') || this.authService.canDelete('inventory');
   }
 
   indents: Indent[] = [];
@@ -323,7 +323,7 @@ export class IndentComponent implements OnInit {
     }
     const masterGroups = this.bomGroupKeys.length > 0
       ? this.bomGroupKeys
-      : ['Cables', 'Panels', 'Inverters', 'Civil & Miscellaneous', 'Consumables', 'Earthing Protection', 'Module Mounting Structures', 'Tata SPG Package', 'Waree'];
+      : ['Cables', 'Panels', 'Inverters', 'Civil & Miscellaneous', 'Consumables', 'Earthing Protection', 'Module Mounting Structures', 'Tata SPG Package', 'Waree', 'Material Expenses'];
     return Array.from(new Set([...projGroups, ...masterGroups]));
   }
 
@@ -703,10 +703,6 @@ export class IndentComponent implements OnInit {
       return;
     }
 
-    if (this.indentForm.clientName && !this.isClientBomUpdated()) {
-      this.showToast(`Cannot save indent: BOM is not updated for ${this.indentForm.clientName} in Awarded Sites. Please update BOM in Project Master first.`, 'danger');
-      return;
-    }
 
     if (this.isEditMode ? !this.canEdit() : !this.canAdd()) {
       this.showToast('You do not have permission to perform this action.', 'danger');

@@ -35,9 +35,20 @@ const initialBomMaterialsSeed = [
     { groupName: 'Consumables', categoryType: 'Conduit', specification: 'PVC Conduit Accessories', defaultUom: 'Nos', unitRate: 1500, gstPercent: 18 },
     { groupName: 'Consumables', categoryType: 'Earthing', specification: 'Chemical Earthing Compound', defaultUom: 'Nos', unitRate: 1200, gstPercent: 18 },
 
-    // Earthing Protection
+    // Earthing Protection & Lightning
+    { groupName: 'Earthing Protection', categoryType: 'GI Flat', specification: 'GI Flat Strip 25x3mm', defaultUom: 'Meter', unitRate: 85, gstPercent: 18 },
+    { groupName: 'Earthing Protection', categoryType: 'GI Flat', specification: 'GI Flat 25x3mm', defaultUom: 'Meter', unitRate: 85, gstPercent: 18 },
+    { groupName: 'Earthing Protection', categoryType: 'GI Flat', specification: 'GI Flat Strip 50x6mm', defaultUom: 'Meter', unitRate: 165, gstPercent: 18 },
     { groupName: 'Earthing Protection', categoryType: 'Earthing Rod', specification: 'Copper Bonded Chemical Rod 50mm', defaultUom: 'Sets', unitRate: 3500, gstPercent: 18 },
     { groupName: 'Earthing Protection', categoryType: 'Lightning Arrester', specification: 'ESE Lightning Arrester Kit', defaultUom: 'Sets', unitRate: 8500, gstPercent: 18 },
+    { groupName: 'Earthing Protection', categoryType: 'Earth Pit', specification: 'Earthing Pit & Chamber', defaultUom: 'Nos', unitRate: 2500, gstPercent: 18 },
+
+    { groupName: 'Earthing & Lightning', categoryType: 'GI Flat', specification: 'GI Flat Strip 25x3mm', defaultUom: 'Meter', unitRate: 85, gstPercent: 18 },
+    { groupName: 'Earthing & Lightning', categoryType: 'GI Flat', specification: 'GI Flat 25x3mm', defaultUom: 'Meter', unitRate: 85, gstPercent: 18 },
+    { groupName: 'Earthing & Lightning', categoryType: 'GI Flat', specification: 'GI Flat Strip 50x6mm', defaultUom: 'Meter', unitRate: 165, gstPercent: 18 },
+    { groupName: 'Earthing & Lightning', categoryType: 'Earthing Rod', specification: 'Copper Bonded Chemical Rod 50mm', defaultUom: 'Sets', unitRate: 3500, gstPercent: 18 },
+    { groupName: 'Earthing & Lightning', categoryType: 'Lightning Arrester', specification: 'ESE Lightning Arrester Kit', defaultUom: 'Sets', unitRate: 8500, gstPercent: 18 },
+    { groupName: 'Earthing & Lightning', categoryType: 'Earth Pit', specification: 'Earthing Pit & Chamber', defaultUom: 'Nos', unitRate: 2500, gstPercent: 18 },
 
     // Module Mounting Structures
     { groupName: 'Module Mounting Structures', categoryType: 'Rooftop Structure', specification: 'HDG Rooftop High Structure', defaultUom: 'Kg', unitRate: 110, gstPercent: 18 },
@@ -50,7 +61,12 @@ const initialBomMaterialsSeed = [
 
     // Waree
     { groupName: 'Waree', categoryType: 'Panels', specification: 'Waaree Solar Panels Kit', defaultUom: 'Nos', unitRate: 125000, gstPercent: 12 },
-    { groupName: 'Waree', categoryType: 'Inverter', specification: 'Waaree Inverter Package', defaultUom: 'Nos', unitRate: 45000, gstPercent: 18 }
+    { groupName: 'Waree', categoryType: 'Inverter', specification: 'Waaree Inverter Package', defaultUom: 'Nos', unitRate: 45000, gstPercent: 18 },
+
+    // Material Expenses (Vehicle transport, Rapido, Porter charges)
+    { groupName: 'Material Expenses', categoryType: 'Local Transport', specification: 'Rapido / Porter Charges', defaultUom: 'Trip', unitRate: 350, gstPercent: 18 },
+    { groupName: 'Material Expenses', categoryType: 'Local Transport', specification: 'Auto / Local Transport', defaultUom: 'Trip', unitRate: 500, gstPercent: 18 },
+    { groupName: 'Material Expenses', categoryType: 'Vehicle Transport', specification: 'Material Delivery Vehicle Charges', defaultUom: 'Trip', unitRate: 1500, gstPercent: 18 }
 ];
 
 async function seedBomMaterialsIfEmpty() {
@@ -80,6 +96,44 @@ async function seedBomMaterialsIfEmpty() {
                 gstPercent: 5.0,
                 sortOrder: 8
             });
+        }
+
+        // Ensure Material Expenses specs exist for site delivery & porter charges
+        const matExpRapido = await BomMaterialMaster.findOne({
+            where: {
+                groupName: 'Material Expenses',
+                specification: 'Rapido / Porter Charges'
+            }
+        });
+        if (!matExpRapido) {
+            await BomMaterialMaster.bulkCreate([
+                { groupName: 'Material Expenses', categoryType: 'Local Transport', specification: 'Rapido / Porter Charges', defaultUom: 'Trip', unitRate: 350, gstPercent: 18, sortOrder: 1 },
+                { groupName: 'Material Expenses', categoryType: 'Local Transport', specification: 'Auto / Local Transport', defaultUom: 'Trip', unitRate: 500, gstPercent: 18, sortOrder: 2 },
+                { groupName: 'Material Expenses', categoryType: 'Vehicle Transport', specification: 'Material Delivery Vehicle Charges', defaultUom: 'Trip', unitRate: 1500, gstPercent: 18, sortOrder: 3 }
+            ]);
+        }
+
+        // Ensure GI Flat specs exist for Earthing & Lightning and Earthing Protection
+        const giFlatExists = await BomMaterialMaster.findOne({
+            where: {
+                groupName: 'Earthing & Lightning',
+                categoryType: 'GI Flat'
+            }
+        });
+        if (!giFlatExists) {
+            await BomMaterialMaster.bulkCreate([
+                { groupName: 'Earthing & Lightning', categoryType: 'GI Flat', specification: 'GI Flat Strip 25x3mm', defaultUom: 'Meter', unitRate: 85, gstPercent: 18, sortOrder: 1 },
+                { groupName: 'Earthing & Lightning', categoryType: 'GI Flat', specification: 'GI Flat 25x3mm', defaultUom: 'Meter', unitRate: 85, gstPercent: 18, sortOrder: 2 },
+                { groupName: 'Earthing & Lightning', categoryType: 'GI Flat', specification: 'GI Flat Strip 50x6mm', defaultUom: 'Meter', unitRate: 165, gstPercent: 18, sortOrder: 3 },
+                { groupName: 'Earthing & Lightning', categoryType: 'Earthing Rod', specification: 'Copper Bonded Chemical Rod 50mm', defaultUom: 'Sets', unitRate: 3500, gstPercent: 18, sortOrder: 4 },
+                { groupName: 'Earthing & Lightning', categoryType: 'Lightning Arrester', specification: 'ESE Lightning Arrester Kit', defaultUom: 'Sets', unitRate: 8500, gstPercent: 18, sortOrder: 5 },
+                { groupName: 'Earthing & Lightning', categoryType: 'Earth Pit', specification: 'Earthing Pit & Chamber', defaultUom: 'Nos', unitRate: 2500, gstPercent: 18, sortOrder: 6 },
+
+                { groupName: 'Earthing Protection', categoryType: 'GI Flat', specification: 'GI Flat Strip 25x3mm', defaultUom: 'Meter', unitRate: 85, gstPercent: 18, sortOrder: 1 },
+                { groupName: 'Earthing Protection', categoryType: 'GI Flat', specification: 'GI Flat 25x3mm', defaultUom: 'Meter', unitRate: 85, gstPercent: 18, sortOrder: 2 },
+                { groupName: 'Earthing Protection', categoryType: 'GI Flat', specification: 'GI Flat Strip 50x6mm', defaultUom: 'Meter', unitRate: 165, gstPercent: 18, sortOrder: 3 },
+                { groupName: 'Earthing Protection', categoryType: 'Earth Pit', specification: 'Earthing Pit & Chamber', defaultUom: 'Nos', unitRate: 2500, gstPercent: 18, sortOrder: 6 }
+            ]);
         }
     } catch (err) {
         console.error('Error seeding BOM Material Master:', err);

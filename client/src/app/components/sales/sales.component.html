@@ -63,7 +63,7 @@
       <div class="d-flex align-items-center gap-2 ms-auto">
         <!-- Admin-Only Bulk Excel Import Button -->
         <input type="file" #excelFileInput (change)="onBulkExcelUpload($event)" accept=".xlsx, .xls, .csv" style="display: none;">
-        <button *ngIf="isAdmin() || canAdd()" 
+        <button *ngIf="isAdmin()" 
                 type="button" 
                 class="btn btn-outline-success btn-sm fw-semibold shadow-sm px-3 py-2 d-flex align-items-center gap-1.5" 
                 (click)="excelFileInput.click()" 
@@ -440,7 +440,7 @@
 
           <!-- Import Excel Button -->
           <input type="file" #excelFileInputReport (change)="onBulkExcelUpload($event)" accept=".xlsx, .xls, .csv" style="display: none;">
-          <button *ngIf="isAdmin() || canAdd()" 
+          <button *ngIf="isAdmin()" 
                   type="button" 
                   class="btn btn-outline-success btn-sm shadow-xs p-1 d-flex align-items-center justify-content-center excel-btn" 
                   style="height: 32px; width: 34px; border-color: #16a34a; background-color: #ffffff;" 

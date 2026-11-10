@@ -1130,29 +1130,33 @@ async function syncGatePassToExpensesAndBom(gatePass, items) {
                 }
             }
 
+            const isFullyDispatched = plannedQty > 0 ? (cumulativeDispatched >= plannedQty) : (qty > 0);
+
             if (matchedPoExpense) {
-                // Client PO matched: Mark as Dispatched with tick mark in ledger
+                // Client PO matched: Mark as Dispatched (or Partially Dispatched) in ledger
                 let cleanRem = matchedPoExpense.remarks || '';
                 cleanRem = cleanRem.replace(new RegExp(`\\s*\\[Dispatched[^\\]]*GP-${gpId}[^\\]]*\\]`, 'gi'), '').trim();
 
-                const dispatchNote = `[Dispatched ${qty} ${uom} via Gate Pass ${gpNo} on ${it.dispatchDate || gatePass.gatePassDate || new Date().toISOString().substring(0, 10)} (${remaining <= 0 ? 'Fully Dispatched' : remaining + ' ' + uom + ' to be dispatched'})]`;
+                const dispatchNote = `[Dispatched ${qty} ${uom} via Gate Pass ${gpNo} on ${it.dispatchDate || gatePass.gatePassDate || new Date().toISOString().substring(0, 10)} (${isFullyDispatched ? 'Fully Dispatched' : remaining + ' ' + uom + ' to be dispatched'})]`;
                 const finalRemarks = cleanRem ? `${cleanRem} ${dispatchNote}` : dispatchNote;
 
                 const curNote = matchedPoExpense.paymentNote || '';
                 const newNote = curNote.includes(`[DISPATCHED:GP-${gpId}]`) ? curNote : `${curNote} [DISPATCHED:GP-${gpId}]`.trim();
 
                 await matchedPoExpense.update({
-                    claimStatus: 'Dispatched',
+                    claimStatus: isFullyDispatched ? 'Dispatched' : 'Partially Dispatched',
                     remarks: finalRemarks,
                     paymentNote: newNote,
                     invoiceNo: matchedPoExpense.invoiceNo || it.invoiceNo || gpNo
                 });
             } else {
                 // Warehouse PO matched or direct Warehouse issue:
-                // Annotate the warehouse PO if matched
+                // Annotate the warehouse PO if matched with distributed count and left out remaining stock
                 if (matchedWarehousePo) {
                     let whRem = matchedWarehousePo.remarks || '';
-                    const whNote = `[Dispatched ${qty} ${uom} to ${project.clientName} (${siteId}) via Gate Pass ${gpNo}]`;
+                    const whMat = await findMatchingWarehouseMaterial(it);
+                    const leftStock = whMat ? parseFloat(whMat.inStock) || 0 : 0;
+                    const whNote = `[Distributed ${qty} ${uom} to ${project.clientName} (${siteId}) via Gate Pass ${gpNo} | ${leftStock} ${uom} remaining in Warehouse from PO ${targetPo || matchedWarehousePo.referenceNo}]`;
                     if (!whRem.includes(`GP-${gpId}`)) {
                         await matchedWarehousePo.update({
                             remarks: whRem ? `${whRem} ${whNote}` : whNote
@@ -1190,15 +1194,15 @@ async function syncGatePassToExpensesAndBom(gatePass, items) {
                     amount: effectiveAmt,
                     paymentNote: `GATEPASS-${gpId}`,
                     remarks: movementRemarks,
-                    claimStatus: 'Dispatched'
+                    claimStatus: isFullyDispatched ? 'Dispatched' : 'Partially Dispatched'
                 });
             }
 
-            // Update matching BOM item
+            // Update matching BOM item: only show tick mark (isDispatched=true) if 100% material is dispatched
             if (matched) {
                 const bomRate = parseFloat(matched.unitRate) || parseFloat(matched.rate) || 0;
                 const effectiveAllocAmt = (bomRate > 0 && qty > 0) ? Math.round(qty * bomRate * 100) / 100 : amt;
-                matched.isDispatched = true;
+                matched.isDispatched = isFullyDispatched;
                 matched.dispatchedQty = cumulativeDispatched;
                 matched.dispatchDate = it.dispatchDate || gatePass.gatePassDate;
                 matched.allocatedExpenseAmount = (matched.allocatedExpenseAmount || 0) + effectiveAllocAmt;

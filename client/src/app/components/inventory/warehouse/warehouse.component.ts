@@ -52,7 +52,7 @@ export class WarehouseComponent implements OnInit {
   private cdr = inject(ChangeDetectorRef);
 
   isAdmin(): boolean {
-    return this.authService.isAdmin() || this.authService.isPurchase();
+    return this.authService.isAdmin();
   }
 
   canAdd(): boolean {

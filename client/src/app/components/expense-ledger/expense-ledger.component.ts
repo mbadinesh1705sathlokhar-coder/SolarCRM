@@ -401,6 +401,18 @@ export class ExpenseLedgerComponent implements OnInit, AfterViewInit, OnDestroy 
     {
       group: 'Consumables & Miscellaneous',
       specifications: ['Consumables', 'DB Boxes', 'Cable Tray Materials', 'Civil Work Labour', 'Labour/Manpower', 'Rental Tools', 'Tools Asset', 'Walkway / Hand Rails', 'General Stock']
+    },
+    {
+      group: 'Earthing & Lightning',
+      specifications: ['GI Flat Strip 25x3mm', 'GI Flat 25x3mm', 'GI Flat Strip 50x6mm', 'Copper Bonded Chemical Rod 50mm', 'ESE Lightning Arrester Kit', 'Earthing Pit & Chamber']
+    },
+    {
+      group: 'Earthing Protection',
+      specifications: ['GI Flat Strip 25x3mm', 'GI Flat 25x3mm', 'GI Flat Strip 50x6mm', 'Copper Bonded Chemical Rod 50mm', 'ESE Lightning Arrester Kit', 'Earthing Pit & Chamber']
+    },
+    {
+      group: 'Material Expenses',
+      specifications: ['Rapido / Porter Charges', 'Auto / Local Transport', 'Material Delivery Vehicle Charges', 'Freight & Site Logistics']
     }
   ];
 
@@ -451,7 +463,21 @@ export class ExpenseLedgerComponent implements OnInit, AfterViewInit, OnDestroy 
         if (res.success && res.grouped) {
           Object.keys(res.grouped).forEach(grpName => {
             const items = res.grouped[grpName];
-            const specs = items.map((it: any) => it.specification || it.categoryType).filter(Boolean);
+            const specs: string[] = [];
+            items.forEach((it: any) => {
+              const cat = (it.categoryType || '').trim();
+              const spec = (it.specification || '').trim();
+              if (cat && spec && cat.toLowerCase() !== spec.toLowerCase()) {
+                if (!spec.toLowerCase().includes(cat.toLowerCase())) {
+                  specs.push(`${cat} - ${spec}`);
+                }
+                specs.push(spec);
+              } else if (spec) {
+                specs.push(spec);
+              } else if (cat) {
+                specs.push(cat);
+              }
+            });
             const existing = this.bomMaterialGroups.find(g => g.group.toLowerCase().trim() === grpName.toLowerCase().trim());
             if (existing) {
               existing.specifications = Array.from(new Set([...existing.specifications, ...specs]));
@@ -492,13 +518,28 @@ export class ExpenseLedgerComponent implements OnInit, AfterViewInit, OnDestroy 
         items = JSON.parse(project.bomItems);
       }
       if (Array.isArray(items) && items.length > 0) {
-        this.projectBomOptions = items.map(b => ({
-          value: `${b.materialGroup || 'Material'} - ${b.specification || b.categoryType || 'Standard'}`,
-          label: `📋 ${b.materialGroup || 'Material'}: ${b.specification || b.categoryType || 'Standard'} (${b.plannedQty || ''} ${b.uom || ''})`,
-          group: b.materialGroup || 'Material',
-          spec: b.specification || b.categoryType || 'Standard',
-          invoiceRef: b.invoiceRef || b.poRef || ''
-        }));
+        this.projectBomOptions = items.map(b => {
+          const cat = (b.categoryType || '').trim();
+          const rawSpec = (b.specification || '').trim();
+          let displaySpec = rawSpec;
+          if (cat && rawSpec) {
+            if (rawSpec.toLowerCase().includes(cat.toLowerCase())) {
+              displaySpec = rawSpec;
+            } else {
+              displaySpec = `${cat} - ${rawSpec}`;
+            }
+          } else {
+            displaySpec = rawSpec || cat || 'Standard';
+          }
+          const grp = b.materialGroup || 'Material';
+          return {
+            value: `${grp} - ${displaySpec}`,
+            label: `📋 ${grp}: ${displaySpec} (${b.plannedQty || ''} ${b.uom || ''})`,
+            group: grp,
+            spec: displaySpec,
+            invoiceRef: b.invoiceRef || b.poRef || ''
+          };
+        });
       }
     } catch {
       this.projectBomOptions = [];
@@ -674,34 +715,42 @@ export class ExpenseLedgerComponent implements OnInit, AfterViewInit, OnDestroy 
   }
 
   getExpenseDispatchStatus(e: SiteExpense): 'full' | 'part' | 'none' {
-    if (e.claimStatus === 'Dispatched') {
-      return 'full';
-    }
     const rem = (e.remarks || '').toLowerCase();
-    if (rem.includes('fully dispatched') || rem.includes('(0 left') || rem.includes('(0 nos left') || rem.includes('(0 meter left') || rem.includes('(0 set left') || rem.includes('(0 m left') || rem.includes('(0 to be dispatched')) {
-      return 'full';
+
+    // 1. Check remarks or claimStatus for explicit partial dispatch indicators
+    if (rem.includes('left of') || rem.includes('to be dispatched') || e.claimStatus === 'Partially Dispatched') {
+      const match = rem.match(/(\d+(?:\.\d+)?)\s*([a-z]+)?\s*(?:left|to be dispatched)\s*of\s*(\d+(?:\.\d+)?)/i);
+      if (match) {
+        const left = parseFloat(match[1]) || 0;
+        if (left > 0) return 'part';
+        if (left === 0) return 'full';
+      }
+      if (e.claimStatus === 'Partially Dispatched') return 'part';
     }
 
+    // 2. Check linked project BOM item status
     const b = this.findMatchingBomItemForExpense(e);
     if (b) {
-      const disp = parseFloat(b.dispatchedQty) || 0;
+      const disp = parseFloat(b.dispatchedQty !== undefined ? b.dispatchedQty : b.warehouseUnitsDrawn) || 0;
       const plan = parseFloat(b.plannedQty) || 0;
       if (plan > 0) {
         if (disp >= plan) return 'full';
         if (disp > 0 && disp < plan) return 'part';
-      } else if (b.isDispatched || disp > 0) {
+      } else if (b.isDispatched) {
         return 'full';
       }
     }
 
+    // 3. Fully Dispatched explicit markers
+    if (rem.includes('fully dispatched') || rem.includes('(0 left') || rem.includes('(0 nos left') || rem.includes('(0 meter left') || rem.includes('(0 set left') || rem.includes('(0 m left') || rem.includes('(0 to be dispatched')) {
+      return 'full';
+    }
+
+    if (e.claimStatus === 'Dispatched') {
+      return 'full';
+    }
+
     if (e.paymentThrough === 'Gatepass' || (e.paymentNote || '').startsWith('GATEPASS')) {
-      if (rem.includes('left of') || rem.includes('to be dispatched')) {
-        const match = rem.match(/(\d+(?:\.\d+)?)\s*([a-z]+)?\s*(?:left|to be dispatched)\s*of\s*(\d+(?:\.\d+)?)/i);
-        if (match) {
-          const left = parseFloat(match[1]) || 0;
-          return left <= 0 ? 'full' : 'part';
-        }
-      }
       return 'full';
     }
 
@@ -711,7 +760,7 @@ export class ExpenseLedgerComponent implements OnInit, AfterViewInit, OnDestroy 
   getExpenseRemainingDetails(e: SiteExpense): { dispatched: number; remaining: number; uom: string; text: string } | null {
     const b = this.findMatchingBomItemForExpense(e);
     if (b) {
-      const disp = parseFloat(b.dispatchedQty) || 0;
+      const disp = parseFloat(b.dispatchedQty !== undefined ? b.dispatchedQty : b.warehouseUnitsDrawn) || 0;
       const plan = parseFloat(b.plannedQty) || 0;
       const uom = b.uom || 'Nos';
       const rem = Math.max(0, plan - disp);
@@ -1682,6 +1731,25 @@ export class ExpenseLedgerComponent implements OnInit, AfterViewInit, OnDestroy 
       }
     }
 
+    // --- SITE VALUE CHECK: Total client expenses cannot exceed Site Value ---
+    if (!isWh) {
+      const siteVal = Number(this.selectedProjectRef.siteValue) || 0;
+      if (siteVal > 0) {
+        const currentTotal = this.clientTotalExpenses || 0;
+        const editingOffset = (this.isEditingPastRecord && this.editingExpenseId)
+          ? Number(this.clientExpensesList.find(e => e.id === this.editingExpenseId)?.amount || 0)
+          : 0;
+        const projectedTotal = (currentTotal - editingOffset) + Number(this.formData.amount);
+        if (projectedTotal > siteVal) {
+          const excess = projectedTotal - siteVal;
+          const msg = `Total Expenses (₹ ${Math.round(projectedTotal).toLocaleString('en-IN')}) will exceed the Client Agreement Site Value (₹ ${Math.round(siteVal).toLocaleString('en-IN')}) by ₹ ${Math.round(excess).toLocaleString('en-IN')}.\n\nExpenses cannot exceed Site Value. Please adjust the expense amount.`;
+          this.showAlert(msg, 'danger');
+          alert(msg);
+          return;
+        }
+      }
+    }
+
     if (this.formData.billVoucher === 'Submitted' && !this.formData.invoiceNo?.trim()) {
       const entered = prompt('Please enter the Invoice Number for this Submitted Bill Voucher:');
       if (entered !== null) {
@@ -1715,7 +1783,7 @@ export class ExpenseLedgerComponent implements OnInit, AfterViewInit, OnDestroy 
       vendorName: this.formData.vendor || '',
       remarks: this.formData.remarks || '',
       billVoucher: this.formData.billVoucher || 'Not Submitted',
-      invoiceNo: this.formData.billVoucher === 'Submitted' ? (this.formData.invoiceNo || '') : ''
+      invoiceNo: (this.formData.billVoucher === 'Submitted' || this.formData.paymentThrough === 'Warehouse') ? (this.formData.invoiceNo || '') : ''
     };
 
     if (this.isEditingPastRecord && this.editingExpenseId) {
