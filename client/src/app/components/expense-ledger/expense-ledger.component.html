@@ -12,7 +12,12 @@
   <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 pb-3 border-bottom gap-2">
     <!-- Page Title -->
     <div class="d-flex align-items-center gap-2">
-      <h3 class="fw-bold mb-0 text-dark fs-5">Client Expenses</h3>
+      <h3 class="fw-bold mb-0 text-dark fs-5">
+        Client Expenses
+      </h3>
+      <span *ngIf="activeMainTab === 'purchase-dashboard' && purchaseDashboardProject" class="badge bg-warning text-dark font-mono px-2 py-1 fw-bold">
+        {{ purchaseDashboardProject.siteId }}
+      </span>
     </div>
 
     <!-- Finances Pill Navigation Tabs (Right-Aligned) -->
@@ -49,6 +54,29 @@
       </div>
     </div>
   </div>
+
+  <!-- View Mode Switcher: Client Expenses vs Purchase Dashboard (as per Screenshot 2) -->
+  <div class="d-flex align-items-center justify-content-between mb-3">
+    <div class="btn-group shadow-xs p-1 bg-white border rounded-3" role="group">
+      <button type="button" class="btn btn-sm px-3.5 py-1.5 fw-bold rounded-2 transition-all d-inline-flex align-items-center gap-2"
+        [ngClass]="activeMainTab === 'expenses' ? 'btn-primary shadow-sm text-white' : 'btn-light text-secondary border-0'"
+        (click)="switchMainTab('expenses')">
+        <i class="bi bi-receipt-cutoff"></i>
+        <span>Client Expenses ({{ totalClientsCount }})</span>
+      </button>
+      <button type="button" class="btn btn-sm px-3.5 py-1.5 fw-bold rounded-2 transition-all d-inline-flex align-items-center gap-2"
+        [ngClass]="activeMainTab === 'purchase-dashboard' ? 'btn-primary shadow-sm text-white' : 'btn-light text-secondary border-0'"
+        (click)="switchMainTab('purchase-dashboard')">
+        <i class="bi bi-cart-check-fill"></i>
+        <span>Purchase Dashboard</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- 1. CLIENT EXPENSES VIEW                                                   -->
+  <!-- ========================================================================= -->
+  <ng-container *ngIf="activeMainTab === 'expenses'">
 
   <!-- Filters & Search Toolbar -->
   <div class="card border-0 shadow-sm mb-4">
@@ -206,6 +234,289 @@
       </ul>
     </div>
   </div>
+  </ng-container>
+
+  <!-- ========================================================================= -->
+  <!-- 2. PURCHASE DASHBOARD MAIN VIEW                                           -->
+  <!-- ========================================================================= -->
+  <ng-container *ngIf="activeMainTab === 'purchase-dashboard'">
+
+    <!-- Top Client & Site Selector Bar -->
+    <div class="card border-0 shadow-sm mb-3 bg-white rounded-3">
+      <div class="card-body p-3">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+
+          <!-- Client Selector -->
+          <div class="d-flex align-items-center gap-2 flex-grow-1" style="min-width: 320px; max-width: 550px;">
+            <label class="form-label mb-0 fw-bold text-secondary text-nowrap small text-uppercase">
+              <i class="bi bi-person-badge text-danger me-1"></i>Select Site / Client:
+            </label>
+            <select class="form-select form-select-sm fw-semibold shadow-xs" [(ngModel)]="selectedPurchaseSiteId" (change)="onPurchaseClientSelect()">
+              <option value="" disabled>-- Select a Client Project --</option>
+              <option *ngFor="let p of projects" [value]="p.siteId">
+                {{ p.siteId }} - {{ formatClientName(p.clientName) }} ({{ formatCapacity(p.siteCapacity) }} &bull; {{ p.location || 'Site' }})
+              </option>
+            </select>
+          </div>
+
+          <!-- Quick Search in BOM Items -->
+          <div class="flex-grow-1" style="min-width: 220px; max-width: 380px;">
+            <div class="input-group input-group-sm">
+              <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span>
+              <input type="text" class="form-control border-start-0 ps-0" placeholder="Filter BOM by group, spec, vendor, UTR..." [(ngModel)]="purchaseSearchQuery">
+            </div>
+          </div>
+
+          <!-- Action Buttons -->
+          <div class="d-flex align-items-center gap-2 ms-auto text-nowrap">
+            <button class="btn btn-sm btn-outline-success d-inline-flex align-items-center gap-1.5 shadow-sm px-2.5" (click)="exportPurchaseDashboardExcel()" [disabled]="!purchaseDashboardProject || purchaseDashboardItems.length === 0" title="Export Excel">
+              <i class="bi bi-file-earmark-excel-fill text-success"></i>
+              <span>Excel</span>
+            </button>
+            <button class="btn btn-sm btn-outline-danger d-inline-flex align-items-center gap-1.5 shadow-sm px-2.5" (click)="exportPurchaseDashboardPdf()" [disabled]="!purchaseDashboardProject || purchaseDashboardItems.length === 0" title="Export PDF">
+              <i class="bi bi-file-earmark-pdf-fill text-danger"></i>
+              <span>PDF</span>
+            </button>
+            <button class="btn btn-sm btn-success d-inline-flex align-items-center gap-1.5 shadow-sm px-3" (click)="saveCurrentProjectBom()" [disabled]="!purchaseDashboardProject || isSavingBom" title="Save All BOM Changes">
+              <span *ngIf="isSavingBom" class="spinner-border spinner-border-sm"></span>
+              <i *ngIf="!isSavingBom" class="bi bi-check-circle-fill"></i>
+              <span>Save</span>
+            </button>
+          </div>
+
+        </div>
+
+        <!-- Selected Project Info Strip -->
+        <div *ngIf="purchaseDashboardProject" class="d-flex align-items-center gap-2 flex-wrap mt-2 pt-2 border-top small text-muted">
+          <span class="badge bg-warning text-dark font-mono fw-bold px-2 py-1">{{ purchaseDashboardProject.siteId }}</span>
+          <span class="fw-bold text-dark">{{ formatClientName(purchaseDashboardProject.clientName) }}</span>
+          <span>&bull;</span>
+          <span><i class="bi bi-lightning-charge text-warning"></i> {{ formatCapacity(purchaseDashboardProject.siteCapacity) }} ({{ purchaseDashboardProject.siteType || 'Solar' }})</span>
+          <span *ngIf="purchaseDashboardProject.location">&bull; <i class="bi bi-geo-alt text-info"></i> {{ purchaseDashboardProject.location }}</span>
+          <span>&bull;</span>
+          <span>Contract Value: <strong class="text-dark font-mono">₹ {{ (purchaseDashboardProject.siteValue || 0) | number:'1.2-2' }}</strong></span>
+          <span class="ms-auto text-secondary"><i class="bi bi-box-seam me-1"></i>{{ purchaseDashboardItems.length }} BOM Items Total</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Purchase Dashboard KPI Metric Cards -->
+    <div class="row g-2 mb-3">
+      <!-- 1. Projected Amount (BOM with GST) -->
+      <div class="col-12 col-sm-6 col-lg-3">
+        <div class="card border-0 shadow-sm rounded-3 bg-white p-2.5">
+          <div class="d-flex align-items-center gap-2.5">
+            <div class="metric-icon-box bg-primary-subtle text-primary">
+              <i class="bi bi-calculator fs-5"></i>
+            </div>
+            <div>
+              <div class="text-muted fw-semibold text-uppercase" style="font-size: 0.68rem;">Projected Amount (BOM + GST)</div>
+              <div class="fw-bold text-primary font-mono fs-6">₹ {{ getPurchaseTotalProjected() | number:'1.2-2' }}</div>
+              <div class="text-muted" style="font-size: 0.68rem;">Total Budgeted Materials</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. Actual Amount Spent (PO/WO/Petty Cash) -->
+      <div class="col-12 col-sm-6 col-lg-3">
+        <div class="card border-0 shadow-sm rounded-3 bg-white p-2.5">
+          <div class="d-flex align-items-center gap-2.5">
+            <div class="metric-icon-box bg-danger-subtle text-danger">
+              <i class="bi bi-receipt fs-5"></i>
+            </div>
+            <div>
+              <div class="text-muted fw-semibold text-uppercase" style="font-size: 0.68rem;">Actual Amount Spent</div>
+              <div class="fw-bold text-danger font-mono fs-6">₹ {{ getPurchaseTotalActualSpent() | number:'1.2-2' }}</div>
+              <div class="text-muted" style="font-size: 0.68rem;">Recorded in PO/WO/Petty Cash</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. Vendor Amount Paid (Manual) -->
+      <div class="col-12 col-sm-6 col-lg-3">
+        <div class="card border-0 shadow-sm rounded-3 bg-white p-2.5">
+          <div class="d-flex align-items-center gap-2.5">
+            <div class="metric-icon-box bg-warning-subtle text-warning">
+              <i class="bi bi-cash-stack fs-5"></i>
+            </div>
+            <div>
+              <div class="text-muted fw-semibold text-uppercase" style="font-size: 0.68rem;">Vendor Amount Paid</div>
+              <div class="fw-bold text-dark font-mono fs-6">₹ {{ getPurchaseTotalVendorPaid() | number:'1.2-2' }}</div>
+              <div class="text-muted" style="font-size: 0.68rem;">Manually Typed Payments</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. Budget Balance / Dispatched Status -->
+      <div class="col-12 col-sm-6 col-lg-3">
+        <div class="card border-0 shadow-sm rounded-3 bg-white p-2.5" [class.border-danger]="getPurchaseVariance() < 0">
+          <div class="d-flex align-items-center gap-2.5">
+            <div class="metric-icon-box" [ngClass]="getPurchaseVariance() >= 0 ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger'">
+              <i class="bi" [ngClass]="getPurchaseVariance() >= 0 ? 'bi-shield-check fs-5' : 'bi-exclamation-triangle-fill fs-5'"></i>
+            </div>
+            <div>
+              <div class="text-muted fw-semibold text-uppercase" style="font-size: 0.68rem;">
+                {{ getPurchaseVariance() >= 0 ? 'Budget Savings' : 'Over Budget Deficit' }}
+              </div>
+              <div class="fw-bold font-mono fs-6" [ngClass]="getPurchaseVariance() >= 0 ? 'text-success' : 'text-danger'">
+                ₹ {{ (getPurchaseVariance() >= 0 ? getPurchaseVariance() : -getPurchaseVariance()) | number:'1.2-2' }}
+              </div>
+              <div class="text-muted" style="font-size: 0.68rem;">
+                <span class="badge bg-success-subtle text-success">{{ getPurchaseDispatchedCount() }} / {{ purchaseDashboardItems.length }} Dispatched</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Purchase Dashboard Table Card -->
+    <div class="card border-0 shadow-sm rounded-3">
+      <!-- Horizontal Scroll Hint & Top Bar -->
+      <div class="d-flex justify-content-between align-items-center px-3 py-1.5 bg-light border-bottom text-muted fs-8">
+        <span class="d-flex align-items-center gap-1.5">
+          <i class="bi bi-arrows-expand text-primary"></i>
+          <span class="fw-semibold">Horizontal Scroll:</span> Drag scrollbar or use Shift + Scroll to view all columns
+        </span>
+        <span class="badge bg-secondary-subtle text-secondary font-mono">{{ filteredPurchaseDashboardItems.length }} BOM Items</span>
+      </div>
+
+      <!-- Top Horizontal Scrollbar (Immediately accessible without scrolling down) -->
+      <div #mainPurchaseTopScroll 
+           class="top-horizontal-scrollbar" 
+           (scroll)="syncMainPurchaseScrollFromTop(mainPurchaseTopScroll)">
+        <div [style.width.px]="mainPurchaseTableScroll?.scrollWidth || 0" style="height: 1px;"></div>
+      </div>
+
+      <div #mainPurchaseTableScroll 
+           class="table-responsive" 
+           (scroll)="syncMainPurchaseScrollFromTable(mainPurchaseTableScroll)">
+        <table class="table table-hover align-middle mb-0 custom-table">
+          <thead class="table-light text-uppercase fs-8 text-secondary">
+            <tr>
+              <th style="width: 45px;" class="text-center">#</th>
+              <th style="min-width: 200px;">BOM</th>
+              <th style="min-width: 135px;" class="text-end">Projected Amount</th>
+              <th style="min-width: 145px;" class="text-end">Actual Amount Spent</th>
+              <th style="min-width: 155px;">Vendor Name</th>
+              <th style="min-width: 140px;" class="text-end">Vendor Amount Paid</th>
+              <th style="min-width: 160px; width: 160px;">UTR No.</th>
+              <th style="min-width: 80px; width: 80px;" class="text-center">Dispatched</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let item of filteredPurchaseDashboardItems; let i = index"
+                (click)="openEditBomModal(item, i)"
+                class="cursor-pointer"
+                [class.table-danger-subtle]="isItemExceeded(item)">
+
+              <!-- # -->
+              <td class="text-center text-muted small font-mono">{{ i + 1 }}</td>
+
+              <!-- BOM Column (Clickable to Edit) -->
+              <td title="Click to edit this BOM item">
+                <div class="fw-bold text-dark fs-7 d-flex align-items-center gap-1.5">
+                  <span>{{ item.materialGroup }}</span>
+                  <i class="bi bi-pencil-fill text-muted opacity-50" style="font-size: 0.65rem;"></i>
+                </div>
+                <div class="text-secondary small d-flex align-items-center gap-1 flex-wrap">
+                  <span *ngIf="item.specification">{{ item.specification }}</span>
+                  <span *ngIf="item.categoryType && item.categoryType !== 'Standard'" class="badge bg-light text-dark border">{{ item.categoryType }}</span>
+                  <span class="badge bg-secondary-subtle text-secondary font-mono">{{ item.plannedQty }} {{ item.uom || 'Nos' }}</span>
+                </div>
+              </td>
+
+              <!-- Projected Amount Column -->
+              <td class="text-end">
+                <div class="fw-bold font-mono text-primary">₹ {{ getBomProjectedAmount(item) | number:'1.2-2' }}</div>
+                <div class="text-muted small fs-8">
+                  ₹{{ item.unitRate || 0 | number:'1.0-0' }} &bull; {{ item.gstPercent || 0 }}% GST
+                </div>
+              </td>
+
+              <!-- Actual Amount Spent Column (With Error Indicator if Exceeded) -->
+              <td class="text-end">
+                <div class="fw-bold font-mono" [ngClass]="getBomActualSpent(item) > getBomProjectedAmount(item) ? 'text-danger' : 'text-dark'">
+                  ₹ {{ getBomActualSpent(item) | number:'1.2-2' }}
+                </div>
+                <div class="text-muted small fs-8">
+                  {{ getMatchingExpensesForBomItem(item).length }} PO/WO/PC entries
+                </div>
+                <!-- Exceeded Error Indicator -->
+                <div *ngIf="isItemExceeded(item)" class="badge bg-danger text-white d-inline-flex align-items-center gap-1 shadow-xs px-2 py-0.5 mt-1" style="font-size: 0.72rem;" title="Amount exceeded BOM projected cost!">
+                  <i class="bi bi-exclamation-triangle-fill"></i>
+                  <span>Exceeded by ₹ {{ getExceededDiff(item) | number:'1.2-2' }}</span>
+                </div>
+              </td>
+
+              <!-- Vendor Name Column -->
+              <td>
+                <div class="fw-semibold text-dark text-truncate" style="max-width: 180px;" [title]="getBomVendorName(item)">
+                  <i class="bi bi-shop text-muted me-1"></i>{{ getBomVendorName(item) }}
+                </div>
+              </td>
+
+              <!-- Vendor Amount Paid (Manual Input) Column -->
+              <td class="text-end" (click)="$event.stopPropagation()">
+                <div class="input-group input-group-sm font-mono ms-auto" style="max-width: 140px;">
+                  <span class="input-group-text bg-light px-1.5 fs-8 text-muted">₹</span>
+                  <input type="number"
+                         class="form-control form-control-sm text-end font-mono"
+                         [(ngModel)]="item.vendorAmountPaid"
+                         (change)="saveCurrentProjectBom(true)"
+                         placeholder="0.00"
+                         title="Type Vendor Amount Paid manually">
+                </div>
+              </td>
+
+              <!-- UTR No. Column (Wider Input) -->
+              <td (click)="$event.stopPropagation()">
+                <input type="text"
+                       class="form-control form-control-sm font-mono"
+                       style="min-width: 160px; width: 100%;"
+                       [(ngModel)]="item.utrNo"
+                       (change)="saveCurrentProjectBom(true)"
+                       placeholder="UTR No."
+                       title="Bank Payment UTR Reference">
+              </td>
+
+              <!-- Dispatched (Gatepass) Column (Checkbox Only - No Text) -->
+              <td class="text-center" (click)="$event.stopPropagation()">
+                <input class="form-check-input cursor-pointer m-0"
+                       style="width: 1.25rem; height: 1.25rem;"
+                       type="checkbox"
+                       [checked]="isItemDispatched(item)"
+                       (change)="toggleItemDispatched(item, $event)"
+                       title="Dispatched / Gatepass">
+              </td>
+
+            </tr>
+
+            <!-- Empty State -->
+            <tr *ngIf="filteredPurchaseDashboardItems.length === 0">
+              <td colspan="8" class="text-center py-5 text-muted">
+                <i class="bi bi-inbox fs-1 text-secondary opacity-50 d-block mb-2"></i>
+                <div class="fw-semibold">No BOM items found for this project</div>
+                <div class="small text-muted mb-2" *ngIf="!purchaseSearchQuery">No BOM materials have been recorded for this awarded site.</div>
+                <div class="small text-muted mb-2" *ngIf="purchaseSearchQuery">No items matched your search query "{{ purchaseSearchQuery }}".</div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Sticky Bottom Horizontal Scrollbar -->
+      <div #mainPurchaseBottomScroll 
+           class="sticky-horizontal-scrollbar" 
+           (scroll)="syncMainPurchaseScrollFromBottom(mainPurchaseBottomScroll)">
+        <div [style.width.px]="mainPurchaseTableScroll?.scrollWidth || 0" style="height: 1px;"></div>
+      </div>
+    </div>
+
+  </ng-container>
 
   <!-- ========================================================================= -->
   <!-- 1. QUICK CLIENT SELECTOR MODAL (Used when clicking "+ Add / Record Expense")-->
@@ -265,7 +576,7 @@
   <!-- 2. CLIENT / WAREHOUSE EXPENSE STATEMENT & VOUCHERS MODAL                  -->
   <!-- ========================================================================= -->
   <div class="modal fade show d-block modal-backdrop-custom" *ngIf="isClientModalOpen && selectedProjectRef" tabindex="-1" role="dialog">
-    <div class="modal-dialog modal-dialog-centered modal-xl" role="document">
+    <div class="modal-dialog modal-dialog-centered modal-xl" style="max-width: 1280px; width: 95vw;" role="document">
       <div class="modal-content shadow-2xl border-0 rounded-4 overflow-hidden">
         
         <!-- Entity Identity Header -->
@@ -300,7 +611,22 @@
         </div>
 
         <div class="modal-body p-4 bg-light">
-          
+
+          <!-- Client Modal Internal Navigation Tabs -->
+          <ul class="nav nav-pills mb-3 p-1 bg-white rounded-3 shadow-xs border" *ngIf="selectedProjectRef.siteId !== 'WAREHOUSE'">
+            <li class="nav-item">
+              <button class="nav-link py-1.5 px-3 fw-semibold cursor-pointer" [class.active]="activeClientModalTab === 'records'" (click)="activeClientModalTab = 'records'">
+                <i class="bi bi-receipt me-1.5 text-danger"></i> Expense History & Records ({{ clientExpensesList.length }})
+              </button>
+            </li>
+            <li class="nav-item">
+              <button class="nav-link py-1.5 px-3 fw-semibold cursor-pointer" [class.active]="activeClientModalTab === 'purchase-dashboard'" (click)="openClientPurchaseTab()">
+                <i class="bi bi-cart-check me-1.5 text-warning"></i> Purchase Dashboard (BOM & Procurements)
+              </button>
+            </li>
+          </ul>
+
+          <ng-container *ngIf="activeClientModalTab === 'records' || selectedProjectRef.siteId === 'WAREHOUSE'">
           <!-- Financial Balance Summary Bar -->
           <div class="card border-0 shadow-sm rounded-3 mb-4 bg-white p-3">
             <div class="row text-center g-3" *ngIf="selectedProjectRef.siteId !== 'WAREHOUSE'">
@@ -656,8 +982,17 @@
           </div>
 
           <!-- Past Records Table Box (No # column, Unbroken Date, Clickable Site ID, Vendor Column, Compact Bill Voucher) -->
-          <div class="card border-0 shadow-sm rounded-3 bg-white mb-4 overflow-hidden">
-            <div class="table-responsive">
+          <div class="card border-0 shadow-sm rounded-3 bg-white mb-4">
+            <!-- Top Horizontal Scrollbar (Immediately accessible without scrolling down) -->
+            <div #modalRecordsTopScroll 
+                 class="top-horizontal-scrollbar" 
+                 (scroll)="syncModalRecordsScrollFromTop(modalRecordsTopScroll)">
+              <div [style.width.px]="modalRecordsTableScroll?.scrollWidth || 0" style="height: 1px;"></div>
+            </div>
+
+            <div #modalRecordsTableScroll 
+                 class="table-responsive" 
+                 (scroll)="syncModalRecordsScrollFromTable(modalRecordsTableScroll)">
               <table class="table table-hover align-middle mb-0 custom-table">
                 <thead class="table-light text-uppercase fs-8 text-secondary border-bottom">
                   <tr>
@@ -820,7 +1155,255 @@
                 </tbody>
               </table>
             </div>
+
+            <!-- Sticky Bottom Horizontal Scrollbar -->
+            <div #modalRecordsBottomScroll 
+                 class="sticky-horizontal-scrollbar" 
+                 (scroll)="syncModalRecordsScrollFromBottom(modalRecordsBottomScroll)">
+              <div [style.width.px]="modalRecordsTableScroll?.scrollWidth || 0" style="height: 1px;"></div>
+            </div>
           </div>
+          </ng-container>
+
+          <!-- Client Modal: Purchase Dashboard Tab Content -->
+          <ng-container *ngIf="activeClientModalTab === 'purchase-dashboard' && selectedProjectRef.siteId !== 'WAREHOUSE'">
+            <!-- Summary Strip -->
+            <div class="card border-0 shadow-sm rounded-3 mb-3 bg-white p-3">
+              <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div>
+                  <div class="fw-bold text-dark fs-6 d-flex align-items-center gap-2">
+                    <i class="bi bi-cart-check-fill text-warning fs-5"></i>
+                    <span>Purchase Dashboard & BOM for {{ selectedProjectRef.clientName }}</span>
+                    <span class="badge bg-warning text-dark font-mono">{{ selectedProjectRef.siteId }}</span>
+                  </div>
+                  <div class="text-muted small mt-0.5">
+                    Projected BOM vs Actual Site Procurements (PO / WO / Petty Cash) & Dispatches
+                  </div>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                  <button class="btn btn-sm btn-outline-success d-inline-flex align-items-center gap-1.5 shadow-sm px-2.5" (click)="exportPurchaseDashboardExcel()" [disabled]="purchaseDashboardItems.length === 0" title="Export Excel">
+                    <i class="bi bi-file-earmark-excel-fill text-success"></i>
+                    <span>Excel</span>
+                  </button>
+                  <button class="btn btn-sm btn-outline-danger d-inline-flex align-items-center gap-1.5 shadow-sm px-2.5" (click)="exportPurchaseDashboardPdf()" [disabled]="purchaseDashboardItems.length === 0" title="Export PDF">
+                    <i class="bi bi-file-earmark-pdf-fill text-danger"></i>
+                    <span>PDF</span>
+                  </button>
+                  <button class="btn btn-sm btn-success d-inline-flex align-items-center gap-1.5 shadow-sm px-3" (click)="saveCurrentProjectBom()" [disabled]="isSavingBom" title="Save All BOM Changes">
+                    <span *ngIf="isSavingBom" class="spinner-border spinner-border-sm"></span>
+                    <i *ngIf="!isSavingBom" class="bi bi-check-circle-fill"></i>
+                    <span>Save</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- KPI Metric Cards inside modal -->
+            <div class="row g-2 mb-3">
+              <div class="col-12 col-sm-6 col-lg-3">
+                <div class="card border-0 shadow-sm rounded-3 bg-white p-2.5">
+                  <div class="d-flex align-items-center gap-2.5">
+                    <div class="metric-icon-box bg-primary-subtle text-primary">
+                      <i class="bi bi-calculator fs-5"></i>
+                    </div>
+                    <div>
+                      <div class="text-muted fw-semibold text-uppercase" style="font-size: 0.68rem;">Projected Amount (BOM + GST)</div>
+                      <div class="fw-bold text-primary font-mono fs-6">₹ {{ getPurchaseTotalProjected() | number:'1.2-2' }}</div>
+                      <div class="text-muted" style="font-size: 0.68rem;">Budgeted Materials</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="col-12 col-sm-6 col-lg-3">
+                <div class="card border-0 shadow-sm rounded-3 bg-white p-2.5">
+                  <div class="d-flex align-items-center gap-2.5">
+                    <div class="metric-icon-box bg-danger-subtle text-danger">
+                      <i class="bi bi-receipt fs-5"></i>
+                    </div>
+                    <div>
+                      <div class="text-muted fw-semibold text-uppercase" style="font-size: 0.68rem;">Actual Amount Spent</div>
+                      <div class="fw-bold text-danger font-mono fs-6">₹ {{ getPurchaseTotalActualSpent() | number:'1.2-2' }}</div>
+                      <div class="text-muted" style="font-size: 0.68rem;">From Recorded Expenses</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="col-12 col-sm-6 col-lg-3">
+                <div class="card border-0 shadow-sm rounded-3 bg-white p-2.5">
+                  <div class="d-flex align-items-center gap-2.5">
+                    <div class="metric-icon-box bg-warning-subtle text-warning">
+                      <i class="bi bi-cash-stack fs-5"></i>
+                    </div>
+                    <div>
+                      <div class="text-muted fw-semibold text-uppercase" style="font-size: 0.68rem;">Vendor Amount Paid</div>
+                      <div class="fw-bold text-dark font-mono fs-6">₹ {{ getPurchaseTotalVendorPaid() | number:'1.2-2' }}</div>
+                      <div class="text-muted" style="font-size: 0.68rem;">Manually Typed Payments</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="col-12 col-sm-6 col-lg-3">
+                <div class="card border-0 shadow-sm rounded-3 bg-white p-2.5" [class.border-danger]="getPurchaseVariance() < 0">
+                  <div class="d-flex align-items-center gap-2.5">
+                    <div class="metric-icon-box" [ngClass]="getPurchaseVariance() >= 0 ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger'">
+                      <i class="bi" [ngClass]="getPurchaseVariance() >= 0 ? 'bi-shield-check fs-5' : 'bi-exclamation-triangle-fill fs-5'"></i>
+                    </div>
+                    <div>
+                      <div class="text-muted fw-semibold text-uppercase" style="font-size: 0.68rem;">
+                        {{ getPurchaseVariance() >= 0 ? 'Budget Savings' : 'Over Budget Deficit' }}
+                      </div>
+                      <div class="fw-bold font-mono fs-6" [ngClass]="getPurchaseVariance() >= 0 ? 'text-success' : 'text-danger'">
+                        ₹ {{ (getPurchaseVariance() >= 0 ? getPurchaseVariance() : -getPurchaseVariance()) | number:'1.2-2' }}
+                      </div>
+                      <div class="text-muted" style="font-size: 0.68rem;">
+                        <span class="badge bg-success-subtle text-success">{{ getPurchaseDispatchedCount() }} / {{ purchaseDashboardItems.length }} Dispatched</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Table Card inside Modal -->
+            <div class="card border-0 shadow-sm rounded-3">
+              <!-- Horizontal Scroll Hint & Top Bar -->
+              <div class="d-flex justify-content-between align-items-center px-3 py-1.5 bg-light border-bottom text-muted fs-8">
+                <span class="d-flex align-items-center gap-1.5">
+                  <i class="bi bi-arrows-expand text-primary"></i>
+                  <span class="fw-semibold">Horizontal Scroll:</span> Drag scrollbar or use Shift + Scroll to view all columns
+                </span>
+                <span class="badge bg-secondary-subtle text-secondary font-mono">{{ purchaseDashboardItems.length }} BOM Items</span>
+              </div>
+
+              <!-- Top Horizontal Scrollbar (Immediately accessible without scrolling down) -->
+              <div #modalPurchaseTopScroll 
+                   class="top-horizontal-scrollbar" 
+                   (scroll)="syncPurchaseScrollFromTop(modalPurchaseTopScroll)">
+                <div [style.width.px]="modalPurchaseTableScroll?.scrollWidth || 0" style="height: 1px;"></div>
+              </div>
+
+              <div #modalPurchaseTableScroll 
+                   class="table-responsive" 
+                   (scroll)="syncPurchaseScrollFromTable(modalPurchaseTableScroll)">
+                <table class="table table-hover align-middle mb-0 custom-table">
+                  <thead class="table-light text-uppercase fs-8 text-secondary">
+                    <tr>
+                      <th style="width: 45px;" class="text-center">#</th>
+                      <th style="min-width: 200px;">BOM</th>
+                      <th style="min-width: 135px;" class="text-end">Projected Amount</th>
+                      <th style="min-width: 145px;" class="text-end">Actual Amount Spent</th>
+                      <th style="min-width: 155px;">Vendor Name</th>
+                      <th style="min-width: 140px;" class="text-end">Vendor Amount Paid</th>
+                      <th style="min-width: 160px; width: 160px;">UTR No.</th>
+                      <th style="min-width: 80px; width: 80px;" class="text-center">Dispatched</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr *ngFor="let item of purchaseDashboardItems; let i = index"
+                        (click)="openEditBomModal(item, i)"
+                        class="cursor-pointer"
+                        [class.table-danger-subtle]="isItemExceeded(item)">
+
+                      <td class="text-center text-muted small font-mono">{{ i + 1 }}</td>
+
+                      <!-- BOM Column (Clickable to Edit) -->
+                      <td title="Click to edit this BOM item">
+                        <div class="fw-bold text-dark fs-7 d-flex align-items-center gap-1.5">
+                          <span>{{ item.materialGroup }}</span>
+                          <i class="bi bi-pencil-fill text-muted opacity-50" style="font-size: 0.65rem;"></i>
+                        </div>
+                        <div class="text-secondary small d-flex align-items-center gap-1 flex-wrap">
+                          <span *ngIf="item.specification">{{ item.specification }}</span>
+                          <span *ngIf="item.categoryType && item.categoryType !== 'Standard'" class="badge bg-light text-dark border">{{ item.categoryType }}</span>
+                          <span class="badge bg-secondary-subtle text-secondary font-mono">{{ item.plannedQty }} {{ item.uom || 'Nos' }}</span>
+                        </div>
+                      </td>
+
+                      <!-- Projected Amount Column -->
+                      <td class="text-end">
+                        <div class="fw-bold font-mono text-primary">₹ {{ getBomProjectedAmount(item) | number:'1.2-2' }}</div>
+                        <div class="text-muted small fs-8">
+                          ₹{{ item.unitRate || 0 | number:'1.0-0' }} &bull; {{ item.gstPercent || 0 }}% GST
+                        </div>
+                      </td>
+
+                      <!-- Actual Amount Spent Column (With Error Indicator if Exceeded) -->
+                      <td class="text-end">
+                        <div class="fw-bold font-mono" [ngClass]="getBomActualSpent(item) > getBomProjectedAmount(item) ? 'text-danger' : 'text-dark'">
+                          ₹ {{ getBomActualSpent(item) | number:'1.2-2' }}
+                        </div>
+                        <div class="text-muted small fs-8">
+                          {{ getMatchingExpensesForBomItem(item).length }} PO/WO/PC entries
+                        </div>
+                        <!-- Exceeded Error Indicator -->
+                        <div *ngIf="isItemExceeded(item)" class="badge bg-danger text-white d-inline-flex align-items-center gap-1 shadow-xs px-2 py-0.5 mt-1" style="font-size: 0.72rem;" title="Amount exceeded BOM projected cost!">
+                          <i class="bi bi-exclamation-triangle-fill"></i>
+                          <span>Exceeded by ₹ {{ getExceededDiff(item) | number:'1.2-2' }}</span>
+                        </div>
+                      </td>
+
+                      <!-- Vendor Name Column -->
+                      <td>
+                        <div class="fw-semibold text-dark text-truncate" style="max-width: 170px;" [title]="getBomVendorName(item)">
+                          <i class="bi bi-shop text-muted me-1"></i>{{ getBomVendorName(item) }}
+                        </div>
+                      </td>
+
+                      <!-- Vendor Amount Paid (Manual Input) Column -->
+                      <td class="text-end" (click)="$event.stopPropagation()">
+                        <div class="input-group input-group-sm font-mono ms-auto" style="max-width: 140px;">
+                          <span class="input-group-text bg-light px-1.5 fs-8 text-muted">₹</span>
+                          <input type="number"
+                                 class="form-control form-control-sm text-end font-mono"
+                                 [(ngModel)]="item.vendorAmountPaid"
+                                 (change)="saveCurrentProjectBom(true)"
+                                 placeholder="0.00"
+                                 title="Type Vendor Amount Paid manually">
+                        </div>
+                      </td>
+
+                      <!-- UTR No. Column (Wider Input) -->
+                      <td (click)="$event.stopPropagation()">
+                        <input type="text"
+                               class="form-control form-control-sm font-mono"
+                               style="min-width: 160px; width: 100%;"
+                               [(ngModel)]="item.utrNo"
+                               (change)="saveCurrentProjectBom(true)"
+                               placeholder="UTR No."
+                               title="Bank Payment UTR Reference">
+                      </td>
+
+                      <!-- Dispatched (Gatepass) Column (Checkbox Only - No Text) -->
+                      <td class="text-center" (click)="$event.stopPropagation()">
+                        <input class="form-check-input cursor-pointer m-0"
+                               style="width: 1.25rem; height: 1.25rem;"
+                               type="checkbox"
+                               [checked]="isItemDispatched(item)"
+                               (change)="toggleItemDispatched(item, $event)"
+                               title="Dispatched / Gatepass">
+                      </td>
+
+                    </tr>
+
+                    <tr *ngIf="purchaseDashboardItems.length === 0">
+                      <td colspan="8" class="text-center py-4 text-muted">
+                        <i class="bi bi-inbox fs-1 text-secondary opacity-50 d-block mb-2"></i>
+                        <div class="fw-semibold">No BOM items defined for {{ selectedProjectRef.clientName }}</div>
+                        <div class="small text-muted mt-1">BOM items are configured from the Awarded Project Master sheet.</div>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <!-- Sticky Bottom Horizontal Scrollbar -->
+              <div #modalPurchaseBottomScroll 
+                   class="sticky-horizontal-scrollbar" 
+                   (scroll)="syncPurchaseScrollFromBottom(modalPurchaseBottomScroll)">
+                <div [style.width.px]="modalPurchaseTableScroll?.scrollWidth || 0" style="height: 1px;"></div>
+              </div>
+            </div>
+          </ng-container>
 
         </div>
 
@@ -1053,5 +1636,146 @@
   (close)="isPoWoLetterheadOpen = false"
   (saved)="onPoWoLetterheadSaved($event)">
 </app-po-wo-letterhead-modal>
+
+<!-- ========================================================================= -->
+<!-- 5. EDIT / ADD BOM & PURCHASE ITEM MODAL                                   -->
+<!-- ========================================================================= -->
+<div class="modal fade show d-block modal-backdrop-custom" *ngIf="isEditBomModalOpen" tabindex="-1" role="dialog" style="z-index: 1060;">
+  <div class="modal-dialog modal-dialog-centered modal-lg" role="document">
+    <div class="modal-content shadow-2xl border-0 rounded-4 overflow-hidden">
+      
+      <!-- Modal Header -->
+      <div class="modal-header modal-header-luxury py-3 px-4 border-0" style="background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);">
+        <div class="d-flex align-items-center gap-2">
+          <i class="bi bi-cart-check-fill text-warning fs-5"></i>
+          <h5 class="modal-title fw-bold text-white mb-0">
+            {{ editingBomIndex >= 0 ? 'Edit BOM & Purchase Item' : 'Add BOM Item to Project' }}
+          </h5>
+          <span class="badge bg-warning text-dark font-mono ms-2" *ngIf="purchaseDashboardProject">{{ purchaseDashboardProject.siteId }}</span>
+        </div>
+        <button type="button" class="modal-close-btn" (click)="closeEditBomModal()" aria-label="Close">
+          <i class="bi bi-x-lg"></i>
+        </button>
+      </div>
+
+      <!-- Modal Body -->
+      <div class="modal-body p-4 bg-light">
+        <form (ngSubmit)="saveBomModal()">
+          <div class="row g-3">
+            
+            <!-- Material Group -->
+            <div class="col-md-6">
+              <label class="form-label fw-bold small text-secondary">Material Group *</label>
+              <select class="form-select" [(ngModel)]="bomForm.materialGroup" name="bomMaterialGroup" (change)="onBomFormGroupChange()" required>
+                <option *ngFor="let g of bomMaterialGroups" [value]="g.group">{{ g.group }}</option>
+              </select>
+            </div>
+
+            <!-- Specification -->
+            <div class="col-md-6">
+              <label class="form-label fw-bold small text-secondary">Specification / Description</label>
+              <input type="text" class="form-control" [(ngModel)]="bomForm.specification" name="bomSpecification" placeholder="e.g. 550W Mono PERC, 3kW Ongrid">
+            </div>
+
+            <!-- Planned Qty & UOM -->
+            <div class="col-md-4">
+              <label class="form-label fw-bold small text-secondary">Planned Quantity *</label>
+              <input type="number" class="form-control" [(ngModel)]="bomForm.plannedQty" name="bomPlannedQty" (input)="recalculateBomFormEstAmount()" min="0.01" step="any" required>
+            </div>
+
+            <div class="col-md-2">
+              <label class="form-label fw-bold small text-secondary">UOM</label>
+              <select class="form-select" [(ngModel)]="bomForm.uom" name="bomUom">
+                <option value="Nos">Nos</option>
+                <option value="Meter">Meter</option>
+                <option value="Sets">Sets</option>
+                <option value="Kg">Kg</option>
+                <option value="Pcs">Pcs</option>
+                <option value="Ltr">Ltr</option>
+              </select>
+            </div>
+
+            <!-- Unit Rate & GST -->
+            <div class="col-md-3">
+              <label class="form-label fw-bold small text-secondary">Unit Rate (₹)</label>
+              <input type="number" class="form-control" [(ngModel)]="bomForm.unitRate" name="bomUnitRate" (input)="recalculateBomFormEstAmount()" min="0" step="any">
+            </div>
+
+            <div class="col-md-3">
+              <label class="form-label fw-bold small text-secondary">GST %</label>
+              <select class="form-select" [(ngModel)]="bomForm.gstPercent" name="bomGstPercent" (change)="recalculateBomFormEstAmount()">
+                <option [ngValue]="0">0% (Exempt)</option>
+                <option [ngValue]="5">5%</option>
+                <option [ngValue]="12">12%</option>
+                <option [ngValue]="18">18%</option>
+                <option [ngValue]="28">28%</option>
+              </select>
+            </div>
+
+            <!-- Projected Amount (Auto-Calculated) -->
+            <div class="col-md-6">
+              <label class="form-label fw-bold small text-secondary">Projected Amount with GST (₹) *</label>
+              <input type="number" class="form-control font-mono fw-bold text-primary" [(ngModel)]="bomForm.estAmount" name="bomEstAmount" placeholder="0.00" required>
+              <div class="form-text small text-muted">Base Cost + GST Amount</div>
+            </div>
+
+            <!-- Vendor Name -->
+            <div class="col-md-6">
+              <label class="form-label fw-bold small text-secondary">Vendor Name</label>
+              <input type="text" class="form-control" [(ngModel)]="bomForm.vendorName" name="bomVendorName" placeholder="e.g. Gravin Earthing, Vikram Solar...">
+            </div>
+
+            <!-- Vendor Amount Paid (Manual) -->
+            <div class="col-md-6">
+              <label class="form-label fw-bold small text-secondary">Vendor Amount Paid (₹) [Manual Entry]</label>
+              <input type="number" class="form-control font-mono" [(ngModel)]="bomForm.vendorAmountPaid" name="bomVendorAmountPaid" placeholder="0.00" min="0" step="any">
+            </div>
+
+            <!-- UTR No. -->
+            <div class="col-md-6">
+              <label class="form-label fw-bold small text-secondary">UTR No. (Bank Transaction Ref)</label>
+              <input type="text" class="form-control font-mono" [(ngModel)]="bomForm.utrNo" name="bomUtrNo" placeholder="e.g. UTR123456789">
+            </div>
+
+            <!-- Dispatched (Gatepass) Toggle -->
+            <div class="col-md-12">
+              <div class="form-check form-switch p-3 bg-white rounded border">
+                <input class="form-check-input ms-0 me-2" type="checkbox" role="switch" id="bomDispatchedSwitch" [(ngModel)]="bomForm.isDispatched" name="bomIsDispatched">
+                <label class="form-check-label fw-bold small text-dark cursor-pointer" for="bomDispatchedSwitch">
+                  <i class="bi bi-truck text-success me-1"></i> Dispatched via Gatepass
+                </label>
+                <div class="text-muted small ps-4">Indicates material has been dispatched to site via gatepass.</div>
+              </div>
+            </div>
+
+            <!-- Remarks -->
+            <div class="col-md-12">
+              <label class="form-label fw-bold small text-secondary">Remarks / Notes</label>
+              <textarea class="form-control" rows="2" [(ngModel)]="bomForm.remarks" name="bomRemarks" placeholder="Additional procurement notes..."></textarea>
+            </div>
+
+          </div>
+
+          <!-- Footer Buttons -->
+          <div class="d-flex justify-content-between align-items-center mt-4 pt-3 border-top">
+            <div>
+              <button type="button" class="btn btn-outline-danger" *ngIf="editingBomIndex >= 0" (click)="deleteBomItem(editingBomIndex)">
+                <i class="bi bi-trash3 me-1"></i> Delete Item
+              </button>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+              <button type="button" class="btn btn-secondary px-3" (click)="closeEditBomModal()">Cancel</button>
+              <button type="submit" class="btn btn-primary px-4 fw-semibold shadow-sm">
+                <i class="bi bi-check2-circle me-1"></i> {{ editingBomIndex >= 0 ? 'Save Changes' : 'Add BOM Item' }}
+              </button>
+            </div>
+          </div>
+
+        </form>
+      </div>
+
+    </div>
+  </div>
+</div>
 
 

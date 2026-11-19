@@ -2,12 +2,12 @@ import { Component, OnInit, AfterViewInit, OnDestroy, ViewChild, ElementRef, inj
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ProjectService } from '../../services/project.service';
-import { Project, SiteExpense } from '../../models/project.model';
+import { Project, SiteExpense, BomItem } from '../../models/project.model';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 
-import { RouterModule } from '@angular/router';
+import { RouterModule, ActivatedRoute, Router } from '@angular/router';
 import { lastValueFrom } from 'rxjs';
 import { OfficeService } from '../../services/office.service';
 import { AuthService } from '../../services/auth.service';
@@ -29,10 +29,24 @@ export class ExpenseLedgerComponent implements OnInit, AfterViewInit, OnDestroy 
   private masterListService = inject(MasterListService);
   private inventoryService = inject(InventoryService);
   private cdr = inject(ChangeDetectorRef);
+  private route = inject(ActivatedRoute);
+  private router = inject(Router);
 
   @ViewChild('topScrollWrapper') topScrollWrapper?: ElementRef<HTMLDivElement>;
   @ViewChild('tableWrapper') tableWrapper?: ElementRef<HTMLDivElement>;
   @ViewChild('dataTableEl') dataTableEl?: ElementRef<HTMLTableElement>;
+
+  @ViewChild('modalPurchaseTopScroll') modalPurchaseTopScroll?: ElementRef<HTMLDivElement>;
+  @ViewChild('modalPurchaseTableScroll') modalPurchaseTableScroll?: ElementRef<HTMLDivElement>;
+  @ViewChild('modalPurchaseBottomScroll') modalPurchaseBottomScroll?: ElementRef<HTMLDivElement>;
+
+  @ViewChild('mainPurchaseTopScroll') mainPurchaseTopScroll?: ElementRef<HTMLDivElement>;
+  @ViewChild('mainPurchaseTableScroll') mainPurchaseTableScroll?: ElementRef<HTMLDivElement>;
+  @ViewChild('mainPurchaseBottomScroll') mainPurchaseBottomScroll?: ElementRef<HTMLDivElement>;
+
+  @ViewChild('modalRecordsTopScroll') modalRecordsTopScroll?: ElementRef<HTMLDivElement>;
+  @ViewChild('modalRecordsTableScroll') modalRecordsTableScroll?: ElementRef<HTMLDivElement>;
+  @ViewChild('modalRecordsBottomScroll') modalRecordsBottomScroll?: ElementRef<HTMLDivElement>;
 
   tableScrollWidth = 0;
   tableClientWidth = 0;
@@ -114,6 +128,50 @@ export class ExpenseLedgerComponent implements OnInit, AfterViewInit, OnDestroy 
     documents: false,
     warranty: false,
     handedOver: false
+  };
+
+  // --- PURCHASE DASHBOARD STATE ---
+  activeMainTab: 'expenses' | 'purchase-dashboard' = 'expenses';
+  activeClientModalTab: 'records' | 'purchase-dashboard' = 'records';
+
+  selectedPurchaseSiteId: string = '';
+  purchaseDashboardProject: Project | null = null;
+  purchaseDashboardItems: BomItem[] = [];
+  purchaseSearchQuery: string = '';
+  isSavingBom: boolean = false;
+  gatePassesList: any[] = [];
+
+  // Edit / Add BOM Item Modal State
+  isEditBomModalOpen: boolean = false;
+  editingBomIndex: number = -1;
+  bomForm: {
+    materialGroup: string;
+    categoryType: string;
+    specification: string;
+    plannedQty: number | null;
+    uom: string;
+    unitRate: number | null;
+    gstPercent: number;
+    estAmount: number | null;
+    vendorName: string;
+    vendorAmountPaid: number | null;
+    utrNo: string;
+    isDispatched: boolean;
+    remarks: string;
+  } = {
+    materialGroup: 'Inverters',
+    categoryType: 'Standard',
+    specification: '',
+    plannedQty: 1,
+    uom: 'Nos',
+    unitRate: 0,
+    gstPercent: 18,
+    estAmount: 0,
+    vendorName: '',
+    vendorAmountPaid: null,
+    utrNo: '',
+    isDispatched: false,
+    remarks: ''
   };
 
   // --- CLIENT-SPECIFIC EXPENSE MODAL STATE ---
@@ -808,6 +866,18 @@ export class ExpenseLedgerComponent implements OnInit, AfterViewInit, OnDestroy 
   }
 
   ngOnInit(): void {
+    this.route.queryParams.subscribe(params => {
+      if (params['tab'] === 'purchase-dashboard' || this.router.url.includes('purchase-dashboard')) {
+        this.activeMainTab = 'purchase-dashboard';
+        if (params['siteId']) {
+          this.selectedPurchaseSiteId = params['siteId'];
+          this.syncPurchaseProjectFromSiteId();
+        }
+      } else {
+        this.activeMainTab = 'expenses';
+      }
+    });
+
     this.loadProjects();
     this.loadExpenses();
     this.loadVendorsFromOffice();
@@ -815,6 +885,7 @@ export class ExpenseLedgerComponent implements OnInit, AfterViewInit, OnDestroy 
     this.loadBomMaterialsFromService();
     this.loadEngineers();
     this.loadInwards();
+    this.loadGatePasses();
   }
 
   loadInwards(): void {
@@ -903,6 +974,7 @@ export class ExpenseLedgerComponent implements OnInit, AfterViewInit, OnDestroy 
       if (dbWh) {
         this.warehouseEntity = { ...this.warehouseEntity, ...dbWh };
       }
+      this.initDefaultPurchaseProject();
       this.loading = false;
       this.updateTableWidth();
     } else {
@@ -919,6 +991,7 @@ export class ExpenseLedgerComponent implements OnInit, AfterViewInit, OnDestroy 
           if (dbWh) {
             this.warehouseEntity = { ...this.warehouseEntity, ...dbWh };
           }
+          this.initDefaultPurchaseProject();
           this.updateTableWidth();
         }
         this.loading = false;
@@ -1348,6 +1421,10 @@ export class ExpenseLedgerComponent implements OnInit, AfterViewInit, OnDestroy 
     this.clientExpensesList = matched.length > 0 ? [...matched] : [];
 
     this.isClientModalOpen = true;
+    this.activeClientModalTab = 'records';
+    if (this.selectedProjectRef) {
+      this.selectPurchaseProject(this.selectedProjectRef);
+    }
     this.isAddingOrEditingExpense = false;
     this.isEditingPastRecord = false;
     this.editingExpenseId = null;
@@ -2274,6 +2351,597 @@ export class ExpenseLedgerComponent implements OnInit, AfterViewInit, OnDestroy 
           this.showAlert('Failed to clear records: ' + (err?.message || 'Error'), 'danger');
         }
       });
+    }
+  }
+
+  // =========================================================================
+  // --- PURCHASE DASHBOARD METHODS ---
+  // =========================================================================
+
+  loadGatePasses(): void {
+    this.inventoryService.getGatePasses().subscribe({
+      next: (res) => {
+        if (res?.success && res.data) {
+          this.gatePassesList = res.data;
+          this.cdr.markForCheck();
+        }
+      },
+      error: () => {}
+    });
+  }
+
+  initDefaultPurchaseProject(): void {
+    if (this.selectedPurchaseSiteId) {
+      this.syncPurchaseProjectFromSiteId();
+      return;
+    }
+    if (!this.purchaseDashboardProject && this.projects.length > 0) {
+      const projWithBom = this.projects.find(p => {
+        const b = this.parseProjectBom(p);
+        return b && b.length > 0;
+      });
+      const target = projWithBom || this.projects[0];
+      this.selectPurchaseProject(target);
+    }
+  }
+
+  selectPurchaseProject(p: Project | null): void {
+    this.purchaseDashboardProject = p;
+    if (!p) {
+      this.selectedPurchaseSiteId = '';
+      this.purchaseDashboardItems = [];
+      return;
+    }
+    this.selectedPurchaseSiteId = p.siteId;
+    const raw = this.parseProjectBom(p);
+    this.purchaseDashboardItems = JSON.parse(JSON.stringify(raw));
+    this.cdr.markForCheck();
+  }
+
+  syncPurchaseProjectFromSiteId(): void {
+    if (!this.selectedPurchaseSiteId) return;
+    const p = this.projects.find(proj => (proj.siteId || '').toLowerCase() === this.selectedPurchaseSiteId.toLowerCase()) || null;
+    this.selectPurchaseProject(p);
+  }
+
+  onPurchaseClientSelect(): void {
+    this.syncPurchaseProjectFromSiteId();
+  }
+
+  switchMainTab(tab: 'expenses' | 'purchase-dashboard'): void {
+    this.activeMainTab = tab;
+    if (tab === 'purchase-dashboard') {
+      if (!this.purchaseDashboardProject && this.projects.length > 0) {
+        this.initDefaultPurchaseProject();
+      }
+    }
+    this.router.navigate([], {
+      queryParams: { tab: tab === 'purchase-dashboard' ? 'purchase-dashboard' : null },
+      queryParamsHandling: 'merge'
+    });
+    this.cdr.markForCheck();
+  }
+
+  openClientPurchaseTab(): void {
+    this.activeClientModalTab = 'purchase-dashboard';
+    if (this.selectedProjectRef) {
+      this.selectPurchaseProject(this.selectedProjectRef);
+    }
+  }
+
+  get filteredPurchaseDashboardItems(): BomItem[] {
+    if (!this.purchaseSearchQuery || !this.purchaseSearchQuery.trim()) {
+      return this.purchaseDashboardItems;
+    }
+    const q = this.purchaseSearchQuery.toLowerCase().trim();
+    return this.purchaseDashboardItems.filter(item => {
+      const grp = (item.materialGroup || '').toLowerCase();
+      const spec = (item.specification || '').toLowerCase();
+      const cat = (item.categoryType || '').toLowerCase();
+      const vName = (this.getBomVendorName(item) || '').toLowerCase();
+      const utr = (item.utrNo || '').toLowerCase();
+      return grp.includes(q) || spec.includes(q) || cat.includes(q) || vName.includes(q) || utr.includes(q);
+    });
+  }
+
+  getBomProjectedAmount(item: BomItem): number {
+    if (item.estAmount !== undefined && item.estAmount !== null && Number(item.estAmount) > 0) {
+      return Number(item.estAmount);
+    }
+    const plannedQty = Number(item.plannedQty) || 0;
+    const unitRate = Number(item.unitRate) || 0;
+    const base = plannedQty * unitRate;
+    const gstPct = Number(item.gstPercent) || 0;
+    const gst = item.gstAmount !== undefined && item.gstAmount !== null ? Number(item.gstAmount) : (base * gstPct / 100);
+    return base + gst;
+  }
+
+  getMatchingExpensesForBomItem(item: BomItem, project?: Project | null): SiteExpense[] {
+    const proj = project || this.purchaseDashboardProject;
+    if (!proj || !proj.siteId) return [];
+    const cleanSiteId = proj.siteId.replace(/:/g, '').trim().toLowerCase();
+    const siteExpenses = this.expenses.filter(e => (e.siteId || '').replace(/:/g, '').trim().toLowerCase() === cleanSiteId);
+    if (siteExpenses.length === 0) return [];
+
+    const grp = (item.materialGroup || '').toLowerCase().trim();
+    const spec = (item.specification || '').toLowerCase().trim();
+    const cat = (item.categoryType || '').toLowerCase().trim();
+
+    return siteExpenses.filter(e => {
+      const purpose = (e.purpose || '').toLowerCase().trim();
+      const eCat = (e.category || '').toLowerCase().trim();
+      const remarks = (e.remarks || '').toLowerCase().trim();
+
+      if (spec && (purpose.includes(spec) || remarks.includes(spec))) return true;
+      if (grp && (purpose.includes(grp) || eCat.includes(grp))) return true;
+      if (cat && cat !== 'standard' && (purpose.includes(cat) || eCat.includes(cat))) return true;
+      return false;
+    });
+  }
+
+  getBomActualSpent(item: BomItem, project?: Project | null): number {
+    const matched = this.getMatchingExpensesForBomItem(item, project);
+    const sumMatched = matched.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+    if (sumMatched > 0) return sumMatched;
+    if (item.actualAmountSpent && Number(item.actualAmountSpent) > 0) {
+      return Number(item.actualAmountSpent);
+    }
+    return 0;
+  }
+
+  getBomVendorName(item: BomItem, project?: Project | null): string {
+    if (item.vendorName && item.vendorName.trim()) {
+      return item.vendorName.trim();
+    }
+    const matched = this.getMatchingExpensesForBomItem(item, project);
+    const vendors = Array.from(new Set(matched.map(e => (e.vendorName || e.vendor || (e as any).vendor || '').trim()).filter(v => !!v && v !== '-')));
+    if (vendors.length > 0) {
+      return vendors.join(', ');
+    }
+    return '-';
+  }
+
+  isItemExceeded(item: BomItem, project?: Project | null): boolean {
+    const projected = this.getBomProjectedAmount(item);
+    if (projected <= 0) return false;
+    const actual = this.getBomActualSpent(item, project);
+    const vendorPaid = Number(item.vendorAmountPaid) || 0;
+    return actual > projected || vendorPaid > projected;
+  }
+
+  getExceededDiff(item: BomItem, project?: Project | null): number {
+    const projected = this.getBomProjectedAmount(item);
+    const actual = this.getBomActualSpent(item, project);
+    const vendorPaid = Number(item.vendorAmountPaid) || 0;
+    const maxSpent = Math.max(actual, vendorPaid);
+    return maxSpent > projected ? maxSpent - projected : 0;
+  }
+
+  isItemDispatched(item: BomItem, project?: Project | null): boolean {
+    if (item.isDispatched) return true;
+    if (item.dispatchedQty !== undefined && item.plannedQty !== undefined && Number(item.dispatchedQty) >= Number(item.plannedQty) && Number(item.plannedQty) > 0) {
+      return true;
+    }
+    const proj = project || this.purchaseDashboardProject;
+    const siteId = proj?.siteId;
+    if (siteId && this.gatePassesList && this.gatePassesList.length > 0) {
+      const cleanSiteId = siteId.toLowerCase().trim();
+      const hasGp = this.gatePassesList.some(gp => {
+        const gpSite = (gp.siteId || gp.destinationSiteId || gp.siteName || '').toLowerCase().trim();
+        if (!gpSite.includes(cleanSiteId)) return false;
+        if (!gp.items || gp.items.length === 0) return true;
+        const grp = (item.materialGroup || '').toLowerCase().trim();
+        const spec = (item.specification || '').toLowerCase().trim();
+        return gp.items.some((gpi: any) => {
+          const desc = (gpi.itemDescription || gpi.materialGroup || gpi.specification || '').toLowerCase().trim();
+          return (grp && desc.includes(grp)) || (spec && desc.includes(spec));
+        });
+      });
+      if (hasGp) return true;
+    }
+    return false;
+  }
+
+  toggleItemDispatched(item: BomItem, event?: Event, project?: Project | null): void {
+    if (event) event.stopPropagation();
+    const current = this.isItemDispatched(item, project);
+    item.isDispatched = !current;
+    if (item.isDispatched) {
+      if (!item.dispatchedQty && item.plannedQty) item.dispatchedQty = item.plannedQty;
+      item.dispatchDate = new Date().toISOString().split('T')[0];
+    } else {
+      item.dispatchedQty = 0;
+    }
+    this.saveCurrentProjectBom(true, project);
+  }
+
+  getPurchaseTotalProjected(): number {
+    return this.purchaseDashboardItems.reduce((sum, it) => sum + this.getBomProjectedAmount(it), 0);
+  }
+
+  getPurchaseTotalActualSpent(): number {
+    return this.purchaseDashboardItems.reduce((sum, it) => sum + this.getBomActualSpent(it), 0);
+  }
+
+  getPurchaseTotalVendorPaid(): number {
+    return this.purchaseDashboardItems.reduce((sum, it) => sum + (Number(it.vendorAmountPaid) || 0), 0);
+  }
+
+  getPurchaseVariance(): number {
+    return this.getPurchaseTotalProjected() - this.getPurchaseTotalActualSpent();
+  }
+
+  getPurchaseDispatchedCount(): number {
+    return this.purchaseDashboardItems.filter(it => this.isItemDispatched(it)).length;
+  }
+
+  openAddBomModal(): void {
+    this.editingBomIndex = -1;
+    this.bomForm = {
+      materialGroup: this.bomMaterialGroups[0]?.group || 'Inverters',
+      categoryType: 'Standard',
+      specification: '',
+      plannedQty: 1,
+      uom: 'Nos',
+      unitRate: 0,
+      gstPercent: 18,
+      estAmount: 0,
+      vendorName: '',
+      vendorAmountPaid: null,
+      utrNo: '',
+      isDispatched: false,
+      remarks: ''
+    };
+    this.recalculateBomFormEstAmount();
+    this.isEditBomModalOpen = true;
+    this.cdr.markForCheck();
+  }
+
+  openEditBomModal(item: BomItem, index: number, event?: Event): void {
+    if (event) event.stopPropagation();
+    this.editingBomIndex = index;
+    this.bomForm = {
+      materialGroup: item.materialGroup || 'Inverters',
+      categoryType: item.categoryType || 'Standard',
+      specification: item.specification || '',
+      plannedQty: item.plannedQty !== undefined ? item.plannedQty : 1,
+      uom: item.uom || 'Nos',
+      unitRate: item.unitRate !== undefined ? item.unitRate : 0,
+      gstPercent: item.gstPercent !== undefined ? item.gstPercent : 18,
+      estAmount: this.getBomProjectedAmount(item),
+      vendorName: item.vendorName || (this.getBomVendorName(item) !== '-' ? this.getBomVendorName(item) : ''),
+      vendorAmountPaid: item.vendorAmountPaid !== undefined ? item.vendorAmountPaid : null,
+      utrNo: item.utrNo || '',
+      isDispatched: this.isItemDispatched(item),
+      remarks: item.remarks || ''
+    };
+    this.isEditBomModalOpen = true;
+    this.cdr.markForCheck();
+  }
+
+  closeEditBomModal(): void {
+    this.isEditBomModalOpen = false;
+    this.editingBomIndex = -1;
+  }
+
+  recalculateBomFormEstAmount(): void {
+    const qty = Number(this.bomForm.plannedQty) || 0;
+    const rate = Number(this.bomForm.unitRate) || 0;
+    const base = qty * rate;
+    const gstPct = Number(this.bomForm.gstPercent) || 0;
+    const gst = (base * gstPct) / 100;
+    this.bomForm.estAmount = base + gst;
+  }
+
+  onBomFormGroupChange(): void {
+    const specs = this.getAvailableSpecs(this.bomForm.materialGroup);
+    this.bomForm.specification = specs[0] || '';
+    this.recalculateBomFormEstAmount();
+  }
+
+  saveBomModal(): void {
+    if (!this.bomForm.materialGroup) {
+      this.showAlert('Please select a Material Group.', 'danger');
+      return;
+    }
+    const qty = Number(this.bomForm.plannedQty) || 0;
+    const rate = Number(this.bomForm.unitRate) || 0;
+    const gstPct = Number(this.bomForm.gstPercent) || 0;
+    const base = qty * rate;
+    const gstAmt = (base * gstPct) / 100;
+    const estAmount = this.bomForm.estAmount !== null && this.bomForm.estAmount !== undefined && Number(this.bomForm.estAmount) > 0
+      ? Number(this.bomForm.estAmount)
+      : (base + gstAmt);
+
+    const updatedItem: BomItem = {
+      materialGroup: this.bomForm.materialGroup.trim(),
+      categoryType: this.bomForm.categoryType || 'Standard',
+      specification: (this.bomForm.specification || '').trim(),
+      plannedQty: qty,
+      uom: this.bomForm.uom || 'Nos',
+      unitRate: rate,
+      estimatedTotalCost: base,
+      allocatedExpenseAmount: 0,
+      gstPercent: gstPct,
+      gstAmount: gstAmt,
+      estAmount: estAmount,
+      vendorName: (this.bomForm.vendorName || '').trim(),
+      vendorAmountPaid: this.bomForm.vendorAmountPaid !== null && this.bomForm.vendorAmountPaid !== undefined ? Number(this.bomForm.vendorAmountPaid) : undefined,
+      utrNo: (this.bomForm.utrNo || '').trim(),
+      isDispatched: Boolean(this.bomForm.isDispatched),
+      dispatchedQty: this.bomForm.isDispatched ? qty : 0,
+      remarks: (this.bomForm.remarks || '').trim()
+    };
+
+    if (this.editingBomIndex >= 0 && this.editingBomIndex < this.purchaseDashboardItems.length) {
+      this.purchaseDashboardItems[this.editingBomIndex] = updatedItem;
+    } else {
+      this.purchaseDashboardItems.push(updatedItem);
+    }
+
+    this.closeEditBomModal();
+    this.saveCurrentProjectBom();
+  }
+
+  deleteBomItem(index: number, event?: Event): void {
+    if (event) event.stopPropagation();
+    if (index < 0 || index >= this.purchaseDashboardItems.length) return;
+    const item = this.purchaseDashboardItems[index];
+    const name = `${item.materialGroup || 'Item'} - ${item.specification || ''}`.trim();
+    if (confirm(`Are you sure you want to delete "${name}" from BOM?`)) {
+      this.purchaseDashboardItems.splice(index, 1);
+      this.saveCurrentProjectBom();
+      this.showAlert(`Deleted "${name}" from BOM.`, 'success');
+    }
+  }
+
+  saveCurrentProjectBom(silent: boolean = false, project?: Project | null): void {
+    const proj = project || this.purchaseDashboardProject;
+    if (!proj || !proj.id) {
+      if (!silent) this.showAlert('No project selected to save BOM.', 'danger');
+      return;
+    }
+    this.isSavingBom = true;
+    const projId = proj.id;
+    const updatedItems = [...this.purchaseDashboardItems];
+
+    this.projectService.updateProject(projId, { bomItems: updatedItems }).subscribe({
+      next: (res) => {
+        this.isSavingBom = false;
+        if (res.success) {
+          proj.bomItems = updatedItems;
+          const pIdx = this.projects.findIndex(p => p.id === projId);
+          if (pIdx !== -1) {
+            this.projects[pIdx].bomItems = updatedItems;
+          }
+          if (!silent) {
+            this.showAlert('Purchase Dashboard & BOM updated successfully.', 'success');
+          }
+          this.cdr.markForCheck();
+        } else {
+          if (!silent) this.showAlert(res.message || 'Failed to save BOM.', 'danger');
+        }
+      },
+      error: (err) => {
+        this.isSavingBom = false;
+        if (!silent) this.showAlert('Error saving BOM: ' + (err.error?.message || err.message), 'danger');
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  exportPurchaseDashboardExcel(): void {
+    if (!this.purchaseDashboardProject) return;
+    const p = this.purchaseDashboardProject;
+    const rows = this.purchaseDashboardItems.map((it, idx) => {
+      const projAmt = this.getBomProjectedAmount(it);
+      const actSpent = this.getBomActualSpent(it);
+      const vPaid = Number(it.vendorAmountPaid) || 0;
+      const exceeded = this.isItemExceeded(it);
+      const diff = this.getExceededDiff(it);
+      return {
+        '#': idx + 1,
+        'BOM Group': it.materialGroup,
+        'Specification': it.specification || it.categoryType || '-',
+        'Planned Qty': it.plannedQty,
+        'UOM': it.uom,
+        'Unit Rate (₹)': it.unitRate || 0,
+        'GST %': it.gstPercent || 0,
+        'Projected Amount (₹)': projAmt,
+        'Actual Amount Spent (₹)': actSpent,
+        'Vendor Name': this.getBomVendorName(it),
+        'Vendor Amount Paid (₹)': vPaid,
+        'UTR No.': it.utrNo || '-',
+        'Dispatched (Gatepass)': this.isItemDispatched(it) ? 'YES' : 'NO'
+      };
+    });
+
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Purchase Dashboard');
+    const fileName = `Purchase_Dashboard_${p.siteId}_${(p.clientName || '').replace(/[^a-zA-Z0-9]/g, '_')}.xlsx`;
+    XLSX.writeFile(wb, fileName);
+  }
+
+  exportPurchaseDashboardPdf(): void {
+    if (!this.purchaseDashboardProject) return;
+    const p = this.purchaseDashboardProject;
+    const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+    const pageWidth = 297;
+    const margin = 14;
+
+    // Header banner
+    doc.setFillColor(15, 23, 42); // Navy slate
+    doc.rect(0, 0, pageWidth, 26, 'F');
+    doc.setFillColor(245, 158, 11); // Amber
+    doc.rect(0, 26, pageWidth, 1.5, 'F');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(14);
+    doc.setTextColor(255, 255, 255);
+    doc.text('SOLAR SATHLOKHAR - PURCHASE DASHBOARD & BOM STATEMENT', margin, 11);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(226, 232, 240);
+    doc.text(`Client: ${p.clientName} (${p.siteId}) | Location: ${p.location || '-'} | Capacity: ${this.formatCapacity(p.siteCapacity)}`, margin, 18);
+
+    // Summary Box
+    doc.setFontSize(9);
+    doc.setTextColor(51, 65, 85);
+    const summaryText = `Total Projected BOM: Rs. ${this.getPurchaseTotalProjected().toLocaleString('en-IN', { minimumFractionDigits: 2 })} | Actual Spent: Rs. ${this.getPurchaseTotalActualSpent().toLocaleString('en-IN', { minimumFractionDigits: 2 })} | Vendor Paid: Rs. ${this.getPurchaseTotalVendorPaid().toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
+    doc.text(summaryText, margin, 34);
+
+    const tableData = this.purchaseDashboardItems.map((it, idx) => {
+      const proj = this.getBomProjectedAmount(it);
+      const act = this.getBomActualSpent(it);
+      const vPaid = Number(it.vendorAmountPaid) || 0;
+      const dispText = this.isItemDispatched(it) ? 'YES (Gatepass)' : 'NO';
+
+      return [
+        (idx + 1).toString(),
+        `${it.materialGroup}\n${it.specification || ''}`,
+        `${it.plannedQty} ${it.uom}`,
+        `Rs. ${proj.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+        `Rs. ${act.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+        this.getBomVendorName(it),
+        vPaid > 0 ? `Rs. ${vPaid.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '-',
+        it.utrNo || '-',
+        dispText
+      ];
+    });
+
+    autoTable(doc, {
+      startY: 38,
+      head: [['#', 'BOM', 'Qty', 'Projected Amount', 'Actual Spent', 'Vendor Name', 'Vendor Paid', 'UTR No.', 'Dispatched']],
+      body: tableData,
+      theme: 'grid',
+      headStyles: { fillColor: [30, 41, 59], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 8 },
+      bodyStyles: { fontSize: 7.5, cellPadding: 2 },
+      styles: { overflow: 'linebreak' },
+      margin: { left: margin, right: margin }
+    });
+
+    const fileName = `Purchase_Dashboard_${p.siteId}_${(p.clientName || '').replace(/[^a-zA-Z0-9]/g, '_')}.pdf`;
+    doc.save(fileName);
+  }
+
+  onTableHorizontalScroll(tableEl: HTMLElement, scrollEl1?: HTMLElement | null, scrollEl2?: HTMLElement | null): void {
+    if (!tableEl) return;
+    if (scrollEl1 && Math.abs(scrollEl1.scrollLeft - tableEl.scrollLeft) > 2) {
+      scrollEl1.scrollLeft = tableEl.scrollLeft;
+    }
+    if (scrollEl2 && Math.abs(scrollEl2.scrollLeft - tableEl.scrollLeft) > 2) {
+      scrollEl2.scrollLeft = tableEl.scrollLeft;
+    }
+  }
+
+  onStickyHorizontalScroll(sourceEl: HTMLElement, targetEl?: HTMLElement | null, otherEl?: HTMLElement | null): void {
+    if (!sourceEl) return;
+    if (targetEl && Math.abs(targetEl.scrollLeft - sourceEl.scrollLeft) > 2) {
+      targetEl.scrollLeft = sourceEl.scrollLeft;
+    }
+    if (otherEl && Math.abs(otherEl.scrollLeft - sourceEl.scrollLeft) > 2) {
+      otherEl.scrollLeft = sourceEl.scrollLeft;
+    }
+  }
+
+  syncPurchaseScrollFromTop(topEl: HTMLElement): void {
+    if (!topEl) return;
+    const scrollLeft = topEl.scrollLeft;
+    if (this.modalPurchaseTableScroll?.nativeElement && Math.abs(this.modalPurchaseTableScroll.nativeElement.scrollLeft - scrollLeft) > 1) {
+      this.modalPurchaseTableScroll.nativeElement.scrollLeft = scrollLeft;
+    }
+    if (this.modalPurchaseBottomScroll?.nativeElement && Math.abs(this.modalPurchaseBottomScroll.nativeElement.scrollLeft - scrollLeft) > 1) {
+      this.modalPurchaseBottomScroll.nativeElement.scrollLeft = scrollLeft;
+    }
+  }
+
+  syncPurchaseScrollFromBottom(bottomEl: HTMLElement): void {
+    if (!bottomEl) return;
+    const scrollLeft = bottomEl.scrollLeft;
+    if (this.modalPurchaseTableScroll?.nativeElement && Math.abs(this.modalPurchaseTableScroll.nativeElement.scrollLeft - scrollLeft) > 1) {
+      this.modalPurchaseTableScroll.nativeElement.scrollLeft = scrollLeft;
+    }
+    if (this.modalPurchaseTopScroll?.nativeElement && Math.abs(this.modalPurchaseTopScroll.nativeElement.scrollLeft - scrollLeft) > 1) {
+      this.modalPurchaseTopScroll.nativeElement.scrollLeft = scrollLeft;
+    }
+  }
+
+  syncPurchaseScrollFromTable(tableEl: HTMLElement): void {
+    if (!tableEl) return;
+    const scrollLeft = tableEl.scrollLeft;
+    if (this.modalPurchaseTopScroll?.nativeElement && Math.abs(this.modalPurchaseTopScroll.nativeElement.scrollLeft - scrollLeft) > 1) {
+      this.modalPurchaseTopScroll.nativeElement.scrollLeft = scrollLeft;
+    }
+    if (this.modalPurchaseBottomScroll?.nativeElement && Math.abs(this.modalPurchaseBottomScroll.nativeElement.scrollLeft - scrollLeft) > 1) {
+      this.modalPurchaseBottomScroll.nativeElement.scrollLeft = scrollLeft;
+    }
+  }
+
+  syncMainPurchaseScrollFromTop(topEl: HTMLElement): void {
+    if (!topEl) return;
+    const scrollLeft = topEl.scrollLeft;
+    if (this.mainPurchaseTableScroll?.nativeElement && Math.abs(this.mainPurchaseTableScroll.nativeElement.scrollLeft - scrollLeft) > 1) {
+      this.mainPurchaseTableScroll.nativeElement.scrollLeft = scrollLeft;
+    }
+    if (this.mainPurchaseBottomScroll?.nativeElement && Math.abs(this.mainPurchaseBottomScroll.nativeElement.scrollLeft - scrollLeft) > 1) {
+      this.mainPurchaseBottomScroll.nativeElement.scrollLeft = scrollLeft;
+    }
+  }
+
+  syncMainPurchaseScrollFromBottom(bottomEl: HTMLElement): void {
+    if (!bottomEl) return;
+    const scrollLeft = bottomEl.scrollLeft;
+    if (this.mainPurchaseTableScroll?.nativeElement && Math.abs(this.mainPurchaseTableScroll.nativeElement.scrollLeft - scrollLeft) > 1) {
+      this.mainPurchaseTableScroll.nativeElement.scrollLeft = scrollLeft;
+    }
+    if (this.mainPurchaseTopScroll?.nativeElement && Math.abs(this.mainPurchaseTopScroll.nativeElement.scrollLeft - scrollLeft) > 1) {
+      this.mainPurchaseTopScroll.nativeElement.scrollLeft = scrollLeft;
+    }
+  }
+
+  syncMainPurchaseScrollFromTable(tableEl: HTMLElement): void {
+    if (!tableEl) return;
+    const scrollLeft = tableEl.scrollLeft;
+    if (this.mainPurchaseTopScroll?.nativeElement && Math.abs(this.mainPurchaseTopScroll.nativeElement.scrollLeft - scrollLeft) > 1) {
+      this.mainPurchaseTopScroll.nativeElement.scrollLeft = scrollLeft;
+    }
+    if (this.mainPurchaseBottomScroll?.nativeElement && Math.abs(this.mainPurchaseBottomScroll.nativeElement.scrollLeft - scrollLeft) > 1) {
+      this.mainPurchaseBottomScroll.nativeElement.scrollLeft = scrollLeft;
+    }
+  }
+
+  syncModalRecordsScrollFromTop(topEl: HTMLElement): void {
+    if (!topEl) return;
+    const scrollLeft = topEl.scrollLeft;
+    if (this.modalRecordsTableScroll?.nativeElement && Math.abs(this.modalRecordsTableScroll.nativeElement.scrollLeft - scrollLeft) > 1) {
+      this.modalRecordsTableScroll.nativeElement.scrollLeft = scrollLeft;
+    }
+    if (this.modalRecordsBottomScroll?.nativeElement && Math.abs(this.modalRecordsBottomScroll.nativeElement.scrollLeft - scrollLeft) > 1) {
+      this.modalRecordsBottomScroll.nativeElement.scrollLeft = scrollLeft;
+    }
+  }
+
+  syncModalRecordsScrollFromBottom(bottomEl: HTMLElement): void {
+    if (!bottomEl) return;
+    const scrollLeft = bottomEl.scrollLeft;
+    if (this.modalRecordsTableScroll?.nativeElement && Math.abs(this.modalRecordsTableScroll.nativeElement.scrollLeft - scrollLeft) > 1) {
+      this.modalRecordsTableScroll.nativeElement.scrollLeft = scrollLeft;
+    }
+    if (this.modalRecordsTopScroll?.nativeElement && Math.abs(this.modalRecordsTopScroll.nativeElement.scrollLeft - scrollLeft) > 1) {
+      this.modalRecordsTopScroll.nativeElement.scrollLeft = scrollLeft;
+    }
+  }
+
+  syncModalRecordsScrollFromTable(tableEl: HTMLElement): void {
+    if (!tableEl) return;
+    const scrollLeft = tableEl.scrollLeft;
+    if (this.modalRecordsTopScroll?.nativeElement && Math.abs(this.modalRecordsTopScroll.nativeElement.scrollLeft - scrollLeft) > 1) {
+      this.modalRecordsTopScroll.nativeElement.scrollLeft = scrollLeft;
+    }
+    if (this.modalRecordsBottomScroll?.nativeElement && Math.abs(this.modalRecordsBottomScroll.nativeElement.scrollLeft - scrollLeft) > 1) {
+      this.modalRecordsBottomScroll.nativeElement.scrollLeft = scrollLeft;
     }
   }
 }

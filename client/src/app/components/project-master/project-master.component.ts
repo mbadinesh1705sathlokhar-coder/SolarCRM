@@ -262,11 +262,24 @@ export class ProjectMasterComponent implements OnInit, OnDestroy, AfterViewInit 
             this.salesTeamOptions = Array.from(new Set([...leadHandlerItems, ...this.salesTeamOptions]));
           }
 
+          // Extract vendor names to prevent vendor leakage into BOM materials dropdown
+          const vendorLists = res.data.filter(l => {
+            const t = normalize(l.title);
+            return t === 'vendors' || t === 'vendor' || t === 'vendorname' || t === 'officevendors';
+          });
+          vendorLists.forEach(l => {
+            if (l.items && Array.isArray(l.items)) {
+              l.items.forEach((v: string) => {
+                if (v && v.trim()) this.knownVendorNamesSet.add(v.trim().toLowerCase());
+              });
+            }
+          });
+
           const dbMatGroups = findItems('BOM', findItems('Material Group', findItems('Materials_', [])));
           if (dbMatGroups && dbMatGroups.length > 0) {
             dbMatGroups.forEach(gName => {
               const cleanG = (gName || '').trim();
-              if (cleanG) {
+              if (cleanG && !this.knownVendorNamesSet.has(cleanG.toLowerCase())) {
                 const exists = this.materialGroupsList.some(m => m.group.toLowerCase().trim() === cleanG.toLowerCase());
                 if (!exists) {
                   this.materialGroupsList.push({
@@ -310,6 +323,7 @@ export class ProjectMasterComponent implements OnInit, OnDestroy, AfterViewInit 
             if (mc4Grp) mc4Grp.specifications = Array.from(new Set([...mc4Specs, ...mc4Grp.specifications]));
           }
 
+          this.refreshAvailableMaterialGroupNames();
           this.cdr.markForCheck();
         }
       }
@@ -441,6 +455,7 @@ export class ProjectMasterComponent implements OnInit, OnDestroy, AfterViewInit 
   expenseSourceOptions: string[] = ['PO', 'WO', 'Petty Cash', 'Accounts', 'Warehouse', 'Other'];
 
   bomMaterialsMasterList: any[] = [];
+  knownVendorNamesSet = new Set<string>();
   private categoryTypesCache = new Map<string, string[]>();
   private specsForTypeCache = new Map<string, string[]>();
 
@@ -466,7 +481,7 @@ export class ProjectMasterComponent implements OnInit, OnDestroy, AfterViewInit 
     const grouped: { [key: string]: { defaultUom?: string; specs: string[] } } = {};
     for (const item of this.bomMaterialsMasterList) {
       const grp = (item.groupName || '').trim();
-      if (!grp) continue;
+      if (!grp || this.knownVendorNamesSet.has(grp.toLowerCase())) continue;
       if (!grouped[grp]) {
         grouped[grp] = { defaultUom: item.defaultUom || 'Nos', specs: [] };
       }
@@ -477,6 +492,7 @@ export class ProjectMasterComponent implements OnInit, OnDestroy, AfterViewInit 
     }
 
     Object.keys(grouped).forEach(grpName => {
+      if (this.knownVendorNamesSet.has(grpName.toLowerCase())) return;
       const existing = this.materialGroupsList.find(m => m.group.toLowerCase().trim() === grpName.toLowerCase().trim());
       if (existing) {
         if (grouped[grpName].defaultUom) existing.defaultUom = grouped[grpName].defaultUom!;
@@ -699,12 +715,18 @@ export class ProjectMasterComponent implements OnInit, OnDestroy, AfterViewInit 
     const names = new Set<string>();
     if (this.bomMaterialsMasterList) {
       this.bomMaterialsMasterList.forEach(b => {
-        if (b.groupName && b.groupName.trim()) names.add(b.groupName.trim());
+        const grp = (b.groupName || '').trim();
+        if (grp && !this.knownVendorNamesSet.has(grp.toLowerCase())) {
+          names.add(grp);
+        }
       });
     }
     if (this.materialGroupsList) {
       this.materialGroupsList.forEach(m => {
-        if (m.group && m.group.trim()) names.add(m.group.trim());
+        const grp = (m.group || '').trim();
+        if (grp && !this.knownVendorNamesSet.has(grp.toLowerCase())) {
+          names.add(grp);
+        }
       });
     }
     this.cachedAvailableMaterialGroupNames = Array.from(names);
@@ -712,6 +734,7 @@ export class ProjectMasterComponent implements OnInit, OnDestroy, AfterViewInit 
 
   getGroupMasterItemsCount(groupName: string): number {
     const norm = (groupName || '').toLowerCase().trim();
+    if (this.knownVendorNamesSet.has(norm)) return 0;
     const count = this.bomMaterialsMasterList.filter(b => (b.groupName || '').toLowerCase().trim() === norm).length;
     if (count > 0) return count;
     const mg = this.materialGroupsList.find(m => m.group.toLowerCase().trim() === norm);
@@ -2078,8 +2101,14 @@ export class ProjectMasterComponent implements OnInit, OnDestroy, AfterViewInit 
     this.loadSalesTeamOptions();
     this.isEditMode = true;
     this.currentProjectId = project.id || null;
+    const cleanAddr = (a?: any) => {
+      const s = String(a || '').trim();
+      if (!s || s === '0' || s === '0.0' || s === '0.00' || (!isNaN(Number(s)) && Number(s) < 10)) return '';
+      return s;
+    };
     this.projectForm = {
       ...project,
+      address: cleanAddr(project.address) || project.location || '',
       systemType: this.normalizeSystemType(project.systemType),
       siteCategory: this.normalizeSiteCategory(project.siteCategory)
     };
@@ -2244,7 +2273,7 @@ export class ProjectMasterComponent implements OnInit, OnDestroy, AfterViewInit 
 
     const siteVal = Number(this.projectForm.siteValue) || 0;
     if (siteVal > 0 && this.totalBomEstimatedCost > siteVal) {
-      this.showToast(`Total BOM Estimated Cost (₹${Math.round(this.totalBomEstimatedCost).toLocaleString('en-IN')}) exceeds the Site Value (₹${Math.round(siteVal).toLocaleString('en-IN')}). BOM cannot exceed Site Value!`, 'error');
+      this.showToast(`Total Material Cost (₹${Math.round(this.totalBomEstimatedCost).toLocaleString('en-IN')}) exceeds the Site Value (₹${Math.round(siteVal).toLocaleString('en-IN')}). BOM cannot exceed Site Value!`, 'error');
       return;
     }
 
@@ -2511,7 +2540,7 @@ export class ProjectMasterComponent implements OnInit, OnDestroy, AfterViewInit 
           orderBy: findColIndex(['orderby', 'engineer', 'siteengineer', 'manager']),
           received: findColIndex(['received', 'paid']),
           siteExpenses: findColIndex(['siteexpenses', 'expenses', 'expense']),
-          address: findColIndex(['address'])
+          address: findColIndex(['address', 'adress', 'siteaddress', 'deliveryaddress', 'billingaddress', 'clientaddress', 'physicaladdress'])
         };
 
         const parseNumStr = (valStr: any) => {
@@ -2561,7 +2590,13 @@ export class ProjectMasterComponent implements OnInit, OnDestroy, AfterViewInit 
           let orderBy = getValByCol(colIdx.orderBy, [12]);
           let receivedStr = getValByCol(colIdx.received, [13]);
           let siteExpensesStr = getValByCol(colIdx.siteExpenses, [14]);
-          let address = getValByCol(colIdx.address, [26]);
+          let address = getValByCol(colIdx.address, [28, 6]);
+          if (address) {
+            const num = Number(address);
+            if (address === '0' || address === '0.0' || address === '0.00' || (!isNaN(num) && num < 10)) {
+              address = '';
+            }
+          }
 
           for (let c = 0; c < arrRow.length; c++) {
             const cellStr = String(arrRow[c] || '').trim();

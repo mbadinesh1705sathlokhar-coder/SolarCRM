@@ -89,13 +89,7 @@ export interface ClientExpenseBreakdown {
           </p>
         </div>
 
-        <div class="d-flex flex-wrap align-items-center gap-2">
-          <button type="button" class="btn btn-sm btn-outline-danger shadow-xs fw-semibold" (click)="addMaterialRow()">
-            <i class="bi bi-plus-circle-fill"></i> Add Material Row
-          </button>
-          <button type="button" class="btn btn-sm btn-outline-primary shadow-xs fw-semibold" (click)="addVendorColumn()">
-            <i class="bi bi-person-plus-fill"></i> Add Vendor Column (L{{ vendors.length + 1 }})
-          </button>
+        <div class="d-flex flex-wrap align-items-center gap-2" *ngIf="activeTab === 'matrix'">
           <button type="button" class="btn btn-sm btn-outline-success shadow-xs fw-semibold" (click)="exportToExcel()">
             <i class="bi bi-file-earmark-excel-fill text-success"></i> Export Excel
           </button>
@@ -103,7 +97,29 @@ export interface ClientExpenseBreakdown {
             <i class="bi bi-file-earmark-pdf-fill"></i> Extract to PDF (Screenshot Style)
           </button>
           <button type="button" class="btn btn-sm btn-primary shadow-sm fw-bold" (click)="saveComparison()" [disabled]="saving">
-            <i class="bi bi-cloud-arrow-up-fill"></i> {{ saving ? 'Saving...' : 'Save Comparison' }}
+            <i class="bi bi-cloud-arrow-up-fill"></i> {{ saving ? 'Saving...' : (currentComparisonId ? 'Save & Update Quote' : 'Save Comparison') }}
+          </button>
+        </div>
+      </div>
+
+      <!-- View Mode Switcher: Cost Comparison Matrix vs Comparison History (Matching Screenshot 3) -->
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+        <div class="btn-group shadow-xs p-1 bg-white border rounded-3" role="group">
+          <button type="button" class="btn btn-sm px-3.5 py-1.5 fw-bold rounded-2 transition-all d-inline-flex align-items-center gap-2"
+            [ngClass]="activeTab === 'matrix' ? 'btn-primary shadow-sm text-white' : 'btn-light text-secondary border-0'"
+            (click)="activeTab = 'matrix'">
+            <i class="bi bi-bar-chart-steps"></i>
+            <span>Cost Comparison Matrix</span>
+          </button>
+          <button type="button" class="btn btn-sm px-3.5 py-1.5 fw-bold rounded-2 transition-all d-inline-flex align-items-center gap-2"
+            [ngClass]="activeTab === 'history' ? 'btn-primary shadow-sm text-white' : 'btn-light text-secondary border-0'"
+            (click)="activeTab = 'history'">
+            <i class="bi bi-clock-history"></i>
+            <span>History Comparison / Quotes</span>
+            <span class="badge rounded-pill px-2"
+                  [ngClass]="activeTab === 'history' ? 'bg-white text-primary' : 'bg-primary text-white'">
+              {{ savedComparisons.length }}
+            </span>
           </button>
         </div>
       </div>
@@ -122,8 +138,27 @@ export interface ClientExpenseBreakdown {
         <option value="Others"></option>
       </datalist>
 
-      <!-- Comparison Sheet Card (Styled to match Screenshot 4 exactly) -->
-      <div class="card border-0 shadow rounded-4 overflow-hidden bg-white mb-4">
+      <!-- Active Matrix Tab -->
+      <div *ngIf="activeTab === 'matrix'">
+        <!-- Loaded Quote Notification Alert -->
+        <div *ngIf="loadedQuoteNotice" class="alert alert-info border border-info-subtle py-2 px-3 mb-3 d-flex align-items-center justify-content-between shadow-xs rounded-3">
+          <div class="d-flex align-items-center gap-2">
+            <i class="bi bi-info-circle-fill text-info fs-5"></i>
+            <div>
+              <span class="fw-bold">{{ loadedQuoteNotice }}</span>
+              <span class="text-muted small ms-2">(Editing mode. Click "Save & Update Quote" to record changes).</span>
+            </div>
+          </div>
+          <div class="d-flex align-items-center gap-2">
+            <button type="button" class="btn btn-xs btn-outline-primary py-0.5 px-2 fw-semibold" (click)="createNewComparison()">
+              <i class="bi bi-plus-circle"></i> Clear / New Quote
+            </button>
+            <button type="button" class="btn-close shadow-none" (click)="loadedQuoteNotice = null"></button>
+          </div>
+        </div>
+
+        <!-- Comparison Sheet Card (Styled to match Screenshot 4 exactly) -->
+        <div class="card border-0 shadow rounded-4 overflow-hidden bg-white mb-4">
         <div class="card-body p-3 p-md-4">
           <!-- Cost Comparison Top Letterhead Banner Matching Screenshot -->
           <div class="d-flex flex-wrap justify-content-between align-items-center pb-3 mb-2">
@@ -209,8 +244,16 @@ export interface ClientExpenseBreakdown {
                 </button>
               </div>
             </div>
-            <div class="small text-muted font-mono" *ngIf="materialSearchQuery">
-              Showing {{ filteredMaterials.length }} of {{ materials.length }} materials
+
+            <div class="d-flex align-items-center gap-2 ms-auto">
+              <span class="small text-muted font-mono" *ngIf="materialSearchQuery">
+                Showing {{ filteredMaterials.length }} of {{ materials.length }} materials
+              </span>
+              <button type="button"
+                      class="btn btn-sm btn-outline-primary fw-bold py-1 px-2.5 d-flex align-items-center gap-1 shadow-none"
+                      (click)="addVendorColumn()">
+                <i class="bi bi-plus-circle-fill"></i> Add Vendor
+              </button>
             </div>
           </div>
 
@@ -238,7 +281,7 @@ export interface ClientExpenseBreakdown {
                                   (ngModelChange)="onVendorDropdownSelected(v, $event)">
                             <option value="" disabled>-- Select Vendor --</option>
                             <option *ngFor="let vl of vendorList" [value]="vl.vendorName">
-                              {{ vl.vendorName }}
+                              {{ vl.vendorName }}{{ getVendorPhone(vl) ? ' (' + getVendorPhone(vl) + ')' : '' }}
                             </option>
                             <option *ngIf="v.name && !isKnownVendor(v.name)" [value]="v.name">
                               {{ v.name }}
@@ -280,6 +323,8 @@ export interface ClientExpenseBreakdown {
                              class="form-control form-control-sm font-mono text-center bg-transparent border-0 p-0 text-dark fw-semibold"
                              style="font-size: 0.8rem;"
                              [(ngModel)]="v.contact"
+                             (ngModelChange)="onVendorContactChanged(v)"
+                             (blur)="onVendorContactBlur(v)"
                              placeholder="Phone Number">
                     </th>
                   </ng-container>
@@ -912,16 +957,50 @@ export interface ClientExpenseBreakdown {
                            [(ngModel)]="t.sNo">
                   </td>
                   <td colspan="3">
-                    <input type="text"
-                           class="form-control form-control-sm border-0 p-0 bg-transparent fw-semibold"
-                           [(ngModel)]="t.termName">
+                    <div class="d-flex align-items-center justify-content-between gap-1">
+                      <input type="text"
+                             class="form-control form-control-sm border-0 p-0 bg-transparent fw-semibold"
+                             [(ngModel)]="t.termName">
+                      <button *ngIf="terms.length > 1"
+                              type="button"
+                              class="btn-row-action text-danger fw-bold"
+                              (click)="deleteTermRow(tIdx)"
+                              title="Delete term">✕</button>
+                    </div>
                   </td>
                   <ng-container *ngFor="let v of vendors">
-                    <td colspan="2" class="text-center font-mono" style="border-left: 2px solid #000;">
-                      <input type="text"
-                             class="form-control form-control-sm text-center border-0 p-0 bg-transparent font-mono"
-                             [(ngModel)]="t.values[v.id]"
-                             placeholder="-">
+                    <td colspan="2" class="text-center font-mono p-1 position-relative" style="border-left: 2px solid #000;">
+                      
+                      <!-- Dropdown Mode -->
+                      <div *ngIf="!isTermCustom(t, v)" class="d-flex align-items-center justify-content-center gap-1 w-100">
+                        <select class="form-select form-select-sm text-center bg-transparent border-0 p-0 font-mono shadow-none cursor-pointer fw-semibold text-dark"
+                                style="font-size: 0.84rem; text-align-last: center;"
+                                [ngModel]="t.values[v.id]"
+                                (ngModelChange)="onTermDropdownChange(t, v, $event)">
+                          <option value="" disabled>-- Select {{ t.termName }} --</option>
+                          <option *ngFor="let opt of getTermOptions(t, v)" [value]="opt">
+                            {{ opt }}
+                          </option>
+                          <option value="__custom__">+ Custom (Type manually)...</option>
+                        </select>
+                      </div>
+
+                      <!-- Custom Input Mode -->
+                      <div *ngIf="isTermCustom(t, v)" class="d-flex align-items-center justify-content-center gap-1 w-100 px-1">
+                        <input type="text"
+                               class="form-control form-control-sm text-center bg-white border border-secondary-subtle p-0.5 font-mono fw-semibold shadow-none text-dark"
+                               style="font-size: 0.82rem;"
+                               [(ngModel)]="t.values[v.id]"
+                               placeholder="Type custom...">
+                        <button type="button"
+                                class="btn btn-xs btn-outline-secondary p-0 px-1"
+                                style="font-size: 0.65rem; height: 22px;"
+                                (click)="setTermCustomMode(t, v, false)"
+                                title="Switch to dropdown options">
+                          <i class="bi bi-chevron-down"></i>
+                        </button>
+                      </div>
+
                     </td>
                   </ng-container>
                 </tr>
@@ -984,6 +1063,185 @@ export interface ClientExpenseBreakdown {
 
         </div>
       </div>
+    </div>
+
+    <!-- History Tab: Comparison History / Saved Quotes View (Matching Screenshot 3) -->
+    <div *ngIf="activeTab === 'history'" class="history-view-container">
+      <!-- Search & Control Header for History -->
+      <div class="card border-0 shadow-sm rounded-4 bg-white mb-3 p-3">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+          <div class="d-flex align-items-center gap-2" style="max-width: 440px; width: 100%;">
+            <div class="input-group input-group-sm">
+              <span class="input-group-text bg-white text-muted border-secondary-subtle">
+                <i class="bi bi-search"></i>
+              </span>
+              <input type="text"
+                     class="form-control form-control-sm border-secondary-subtle shadow-none"
+                     [(ngModel)]="historySearchQuery"
+                     placeholder="Search quotes by project, vendor, quote ID, date...">
+              <button *ngIf="historySearchQuery"
+                      type="button"
+                      class="btn btn-outline-secondary border-secondary-subtle"
+                      (click)="historySearchQuery = ''">
+                ✕
+              </button>
+            </div>
+          </div>
+
+          <div class="d-flex align-items-center ms-auto" style="gap: 3px;">
+            <span class="text-muted small font-mono me-2">
+              Showing {{ filteredHistory.length }} of {{ savedComparisons.length }} Quotes
+            </span>
+            <button type="button" class="btn btn-sm btn-primary fw-bold shadow-xs d-flex align-items-center gap-1" (click)="createNewComparison()">
+              <i class="bi bi-plus-circle-fill"></i> Create New Comparison
+            </button>
+            <button type="button" class="btn btn-sm btn-primary fw-bold shadow-xs d-flex align-items-center gap-1" (click)="createNewComparison()">
+              <i class="bi bi-plus-lg"></i> Create New Quote
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Empty State When No Comparisons Exist -->
+      <div *ngIf="savedComparisons.length === 0" class="card border-0 shadow-sm rounded-4 bg-white p-5 text-center my-4">
+        <div class="mb-3">
+          <div class="d-inline-flex align-items-center justify-content-center rounded-circle bg-primary-subtle text-primary" style="width: 72px; height: 72px;">
+            <i class="bi bi-clock-history fs-1"></i>
+          </div>
+        </div>
+        <h5 class="fw-bold text-dark mb-1">No Comparison History Saved Yet</h5>
+        <p class="text-muted small mx-auto mb-3" style="max-width: 460px;">
+          Build your vendor quote matrix and click <strong>"Save Comparison"</strong> to automatically record comparisons into this history ledger.
+        </p>
+        <div>
+          <button type="button" class="btn btn-sm btn-primary fw-bold px-3 py-1.5 shadow-sm" (click)="activeTab = 'matrix'">
+            <i class="bi bi-arrow-left me-1"></i> Go to Cost Comparison Matrix
+          </button>
+        </div>
+      </div>
+
+      <!-- History Table -->
+      <div *ngIf="savedComparisons.length > 0" class="card border-0 shadow rounded-4 overflow-hidden bg-white mb-4">
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0">
+            <thead class="bg-light border-bottom">
+              <tr class="text-secondary small fw-bold text-uppercase" style="letter-spacing: 0.5px; font-size: 0.76rem;">
+                <th class="ps-3 py-3" style="width: 75px;"># Ref</th>
+                <th class="py-3" style="width: 110px;">Date</th>
+                <th class="py-3" style="width: 190px;">Project Name</th>
+                <th class="py-3">Vendors Quoted &amp; Rates</th>
+                <th class="py-3 text-end" style="width: 160px;">Lowest Quote (L1)</th>
+                <th class="py-3 text-center" style="width: 110px;">Materials</th>
+                <th class="py-3 text-center" style="width: 150px;">Client Receipts</th>
+                <th class="py-3 text-center pe-3" style="width: 170px;">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let item of filteredHistory" class="border-bottom">
+                <!-- Quote Reference ID -->
+                <td class="ps-3 font-mono">
+                  <span class="badge bg-secondary-subtle text-dark border font-mono fw-bold px-2 py-1">
+                    #{{ item.id }}
+                  </span>
+                </td>
+
+                <!-- Date -->
+                <td class="font-mono text-dark fw-semibold small">
+                  {{ item.comparisonDate || '-' }}
+                </td>
+
+                <!-- Project Name -->
+                <td>
+                  <div class="fw-bold text-dark" style="font-size: 0.92rem;">
+                    {{ item.projectName }}
+                  </div>
+                  <div class="text-muted small font-mono" *ngIf="item.preparedBy" style="font-size: 0.74rem;">
+                    Prepared by {{ item.preparedBy }}
+                  </div>
+                </td>
+
+                <!-- Vendors Quoted -->
+                <td>
+                  <div class="d-flex flex-wrap gap-1">
+                    <ng-container *ngFor="let v of item.vendors">
+                      <span *ngIf="v.name"
+                            class="badge rounded-pill border px-2 py-1 font-mono"
+                            [ngClass]="v.rank === 'L1' ? 'bg-success-subtle text-success border-success fw-bold' : 'bg-light text-secondary border-secondary-subtle'">
+                        {{ v.rank }}: {{ v.name }}
+                        <span *ngIf="getItemSubTotal(item, v.id) > 0" class="ms-1">
+                          (₹ {{ getItemSubTotal(item, v.id) | number:'1.2-2' }})
+                        </span>
+                      </span>
+                    </ng-container>
+                    <span *ngIf="!item.vendors || item.vendors.length === 0" class="text-muted fst-italic small">
+                      No vendors recorded
+                    </span>
+                  </div>
+                </td>
+
+                <!-- Lowest Quote (L1) -->
+                <td class="text-end font-mono">
+                  <div *ngIf="getItemL1Vendor(item) as l1" class="fw-bold text-success" style="font-size: 0.95rem;">
+                    ₹ {{ l1.amount | number:'1.2-2' }}
+                    <div class="text-muted small fw-normal font-sans" style="font-size: 0.72rem;">
+                      {{ l1.vendor.name || 'L1 Vendor' }}
+                    </div>
+                  </div>
+                  <div *ngIf="!getItemL1Vendor(item)" class="text-muted small">-</div>
+                </td>
+
+                <!-- Materials Count -->
+                <td class="text-center font-mono">
+                  <span class="badge bg-light text-dark border px-2 py-1">
+                    {{ item.materials?.length || 0 }} Items
+                  </span>
+                </td>
+
+                <!-- Client Receipts -->
+                <td class="text-center font-mono">
+                  <span *ngIf="item.clientPayments && item.clientPayments.length > 0"
+                        class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1">
+                    {{ item.clientPayments.length }} Client{{ item.clientPayments.length === 1 ? '' : 's' }}
+                    (₹ {{ getClientPaymentsTotal(item) | number:'1.2-2' }})
+                  </span>
+                  <span *ngIf="!item.clientPayments || item.clientPayments.length === 0" class="text-muted small">-</span>
+                </td>
+
+                <!-- Actions -->
+                <td class="text-center pe-3">
+                  <div class="d-flex align-items-center justify-content-center gap-1">
+                    <button type="button"
+                            class="btn btn-sm btn-primary fw-bold px-2 py-1 d-flex align-items-center gap-1 shadow-xs"
+                            (click)="loadComparisonIntoMatrix(item)"
+                            title="Open / Edit this quote in Comparison Matrix">
+                      <i class="bi bi-pencil-square"></i> Open
+                    </button>
+                    <button type="button"
+                            class="btn btn-sm btn-outline-danger px-2 py-1 shadow-xs"
+                            (click)="exportHistoryItemToPdf(item)"
+                            title="Export PDF statement">
+                      <i class="bi bi-file-earmark-pdf"></i>
+                    </button>
+                    <button type="button"
+                            class="btn btn-sm btn-outline-success px-2 py-1 shadow-xs"
+                            (click)="exportHistoryItemToExcel(item)"
+                            title="Export Excel sheet">
+                      <i class="bi bi-file-earmark-excel"></i>
+                    </button>
+                    <button type="button"
+                            class="btn btn-sm btn-outline-danger px-1.5 py-1 shadow-xs"
+                            (click)="deleteComparison(item.id, $event)"
+                            title="Delete this quote from history">
+                      <i class="bi bi-trash3"></i>
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
     </div>
   `,
   styles: [`
@@ -1066,6 +1324,13 @@ export class CostComparisonComponent implements OnInit {
 
   private apiUrl = 'http://localhost:2000/api/billing/cost-comparisons';
   private storageKey = 'solar_cost_comparison_v1';
+  private historyStorageKey = 'solar_cost_comparison_history_v1';
+
+  activeTab: 'matrix' | 'history' = 'matrix';
+  savedComparisons: any[] = [];
+  historySearchQuery: string = '';
+  currentComparisonId: number | string | null = null;
+  loadedQuoteNotice: string | null = null;
 
   projectName = 'Residential Sites';
   projectConfigOptions: string[] = ['Residential Sites', 'Commercial Sites', 'All Sites', 'Others'];
@@ -1124,6 +1389,7 @@ export class CostComparisonComponent implements OnInit {
     this.loadUomOptions();
     this.loadVendors();
     this.loadClientsAndPayments();
+    this.loadHistory();
     // On refresh, all materials, rates, qty, amounts should be clean & empty
     this.resetToEmptyComparison();
   }
@@ -1221,22 +1487,131 @@ export class CostComparisonComponent implements OnInit {
     return `${dd}/${mm}/${yyyy}`;
   }
 
+  getVendorPhone(vl: any): string {
+    if (!vl) return '';
+    return (vl.phoneNo || vl.phone_no || vl.phoneNumber || vl.contactNo || vl.contact || vl.mobile || '').trim();
+  }
+
+  findVendorMatch(name: string): (OfficeVendor & { description?: string }) | undefined {
+    if (!name || !this.vendorList || this.vendorList.length === 0) return undefined;
+    const raw = name.trim().toLowerCase();
+    if (!raw) return undefined;
+
+    // 1. Direct case-insensitive match
+    const exact = this.vendorList.find(vl => (vl.vendorName || '').trim().toLowerCase() === raw);
+    if (exact) return exact;
+
+    // 2. Normalized alphanumeric match (strip prefixes like M/s., punctuation, spaces)
+    const normalize = (s: string) => (s || '')
+      .toLowerCase()
+      .replace(/^m\/s\.?\s*/i, '')
+      .replace(/[^a-z0-9]/g, '');
+
+    const normQuery = normalize(name);
+    if (!normQuery) return undefined;
+
+    const normExact = this.vendorList.find(vl => normalize(vl.vendorName) === normQuery);
+    if (normExact) return normExact;
+
+    // 3. Prefix match (e.g. "VARDHAMAN SOLAR-SO" and "VARDHAMAN SOLAR SOLUTIONS")
+    const prefixMatch = this.vendorList.find(vl => {
+      const n = normalize(vl.vendorName);
+      return n.length >= 4 && normQuery.length >= 4 && (n.startsWith(normQuery) || normQuery.startsWith(n));
+    });
+    if (prefixMatch) return prefixMatch;
+
+    // 4. Token overlap match (multi-word match)
+    const queryTokens = raw.replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(t => t.length >= 2);
+    if (queryTokens.length > 0) {
+      let bestMatch: any = null;
+      let maxScore = 0;
+      for (const vl of this.vendorList) {
+        const vTokens = (vl.vendorName || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(t => t.length >= 2);
+        let score = 0;
+        for (const qt of queryTokens) {
+          if (vTokens.some(vt => vt === qt || (vt.startsWith(qt) && qt.length >= 3) || (qt.startsWith(vt) && vt.length >= 3))) {
+            score++;
+          }
+        }
+        if (score > maxScore && score >= Math.min(2, queryTokens.length)) {
+          maxScore = score;
+          bestMatch = vl;
+        }
+      }
+      if (bestMatch) return bestMatch;
+    }
+
+    // 5. Substring match
+    return this.vendorList.find(vl => {
+      const n = normalize(vl.vendorName);
+      return n.length >= 5 && (n.includes(normQuery) || normQuery.includes(n));
+    });
+  }
+
+  syncAllVendorsFromLedger(): void {
+    if (!this.vendorList || this.vendorList.length === 0) return;
+    this.vendors.forEach(v => {
+      if (v.name) {
+        const matched = this.findVendorMatch(v.name);
+        if (matched) {
+          const phone = this.getVendorPhone(matched);
+          if (phone && (!v.contact || v.contact.trim() !== phone)) {
+            v.contact = phone;
+          }
+          this.syncVendorPaymentTerms(v);
+        }
+      }
+    });
+    this.cdr.markForCheck();
+  }
+
+  // Two-way sync: Update phone number back into Vendor Ledger database
+  private contactSyncTimeouts: { [vendorId: string]: any } = {};
+
+  onVendorContactChanged(v: VendorColumn): void {
+    if (!v.name) return;
+    if (this.contactSyncTimeouts[v.id]) {
+      clearTimeout(this.contactSyncTimeouts[v.id]);
+    }
+    this.contactSyncTimeouts[v.id] = setTimeout(() => {
+      this.syncContactToVendorLedger(v);
+    }, 1000);
+  }
+
+  onVendorContactBlur(v: VendorColumn): void {
+    if (this.contactSyncTimeouts[v.id]) {
+      clearTimeout(this.contactSyncTimeouts[v.id]);
+    }
+    this.syncContactToVendorLedger(v);
+  }
+
+  syncContactToVendorLedger(v: VendorColumn): void {
+    if (!v.name) return;
+    const phone = (v.contact || '').trim();
+    if (!phone) return;
+    const matched = this.findVendorMatch(v.name);
+    if (matched && matched.id) {
+      const currentPhone = this.getVendorPhone(matched);
+      if (currentPhone !== phone) {
+        matched.phoneNo = phone;
+        (matched as any).phone_no = phone;
+        this.vendorLedgerService.updateVendor(matched.id, { phoneNo: phone }).subscribe({
+          next: () => {
+            console.log(`Phone synced to Vendor Ledger for ${matched.vendorName}: ${phone}`);
+          },
+          error: (err) => console.warn('Failed to sync vendor phone to backend:', err)
+        });
+      }
+    }
+  }
+
   // Load vendors from Vendor Ledger
   loadVendors(): void {
     this.vendorLedgerService.getVendors().subscribe({
       next: (res) => {
         if (res.success && res.data && res.data.length > 0) {
           this.vendorList = res.data;
-          // Synchronize contacts for initial vendors if matching
-          this.vendors.forEach(v => {
-            if (v.name && !v.contact) {
-              const matched = this.vendorList.find(vl => (vl.vendorName || '').toLowerCase() === v.name.toLowerCase());
-              if (matched) {
-                v.contact = matched.phoneNo || matched.contactNo || '';
-              }
-            }
-          });
-          this.cdr.markForCheck();
+          this.syncAllVendorsFromLedger();
         } else {
           this.fallbackVendorList();
         }
@@ -1257,15 +1632,7 @@ export class CostComparisonComponent implements OnInit {
       { id: 6, vendorName: 'Waaree Energies Ltd', category: 'Solar Modules', phoneNo: '9876543210' },
       { id: 7, vendorName: 'Luminous Solar Inverters', category: 'Inverters', phoneNo: '9876543211' }
     ] as any;
-    this.vendors.forEach(v => {
-      if (v.name && !v.contact) {
-        const matched = this.vendorList.find(vl => (vl.vendorName || '').toLowerCase() === v.name.toLowerCase());
-        if (matched) {
-          v.contact = matched.phoneNo || (matched as any).contactNo || '';
-        }
-      }
-    });
-    this.cdr.markForCheck();
+    this.syncAllVendorsFromLedger();
   }
 
   isKnownVendor(name: string): boolean {
@@ -1283,9 +1650,13 @@ export class CostComparisonComponent implements OnInit {
     }
     v.name = selectedName;
     v.isCustomInput = false;
-    const matched = this.vendorList.find(vl => (vl.vendorName || '').trim().toLowerCase() === selectedName.trim().toLowerCase());
+    const matched = this.findVendorMatch(selectedName);
     if (matched) {
-      v.contact = matched.phoneNo || matched.contactNo || '';
+      const phone = this.getVendorPhone(matched);
+      if (phone) {
+        v.contact = phone;
+      }
+      this.syncVendorPaymentTerms(v);
     }
     this.cdr.markForCheck();
   }
@@ -1326,11 +1697,14 @@ export class CostComparisonComponent implements OnInit {
   // When vendor name is changed/selected, auto-populate phone number
   onVendorNameChanged(v: VendorColumn): void {
     if (!v.name) return;
-    const trimmed = v.name.trim().toLowerCase();
-    const matched = this.vendorList.find(vl => (vl.vendorName || '').trim().toLowerCase() === trimmed);
+    const matched = this.findVendorMatch(v.name);
     if (matched) {
       v.name = matched.vendorName;
-      v.contact = matched.phoneNo || matched.contactNo || '';
+      const phone = this.getVendorPhone(matched);
+      if (phone) {
+        v.contact = phone;
+      }
+      this.syncVendorPaymentTerms(v);
     }
     this.cdr.markForCheck();
   }
@@ -1984,17 +2358,144 @@ export class CostComparisonComponent implements OnInit {
     this.cdr.markForCheck();
   }
 
-  // Term Row Actions
+  // Term Row Actions & Dynamic Dropdowns
+  termCustomModes: { [cellKey: string]: boolean } = {};
+
+  getTermType(termName: string): 'delivery' | 'transport' | 'gst' | 'payment' | 'other' {
+    const norm = (termName || '').toLowerCase().trim();
+    if (norm.includes('delivery')) return 'delivery';
+    if (norm.includes('transport')) return 'transport';
+    if (norm.includes('gst')) return 'gst';
+    if (norm.includes('payment')) return 'payment';
+    return 'other';
+  }
+
+  getVendorPaymentTerms(v: VendorColumn): string[] {
+    const termsSet = new Set<string>();
+
+    // 1. If this specific vendor has creditDays in vendorList, put that first
+    if (v.name) {
+      const vNameNorm = v.name.trim().toLowerCase();
+      const matched = this.vendorList.find(vl => (vl.vendorName || '').trim().toLowerCase() === vNameNorm);
+      if (matched && matched.creditDays) {
+        const raw = matched.creditDays.trim();
+        const formatted = (raw.toLowerCase().includes('credit') || raw.toLowerCase().includes('advance') || raw.toLowerCase().includes('immediate'))
+          ? raw
+          : `${raw} Credit`;
+        termsSet.add(formatted);
+      }
+    }
+
+    // 2. Add other unique creditDays from all vendors in vendorList
+    this.vendorList.forEach(vl => {
+      if (vl.creditDays) {
+        const raw = vl.creditDays.trim();
+        if (raw && raw !== '-' && raw.toLowerCase() !== 'null') {
+          const formatted = (raw.toLowerCase().includes('credit') || raw.toLowerCase().includes('advance') || raw.toLowerCase().includes('immediate'))
+            ? raw
+            : `${raw} Credit`;
+          termsSet.add(formatted);
+        }
+      }
+    });
+
+    // 3. Common industry solar vendor payment terms defaults
+    const defaults = [
+      '30 Days Credit',
+      '15 Days Credit',
+      '45 Days Credit',
+      '60 Days Credit',
+      '100% Advance',
+      '100% Before Dispatch',
+      'Immediate'
+    ];
+    defaults.forEach(d => termsSet.add(d));
+
+    return Array.from(termsSet);
+  }
+
+  getTermOptions(t: TermRow, v: VendorColumn): string[] {
+    const type = this.getTermType(t.termName);
+    switch (type) {
+      case 'delivery':
+        return ['Immediate', 'Delay'];
+      case 'transport':
+        return ['Included', 'Excluded'];
+      case 'gst':
+        return ['Included', 'Excluded', 'Extra'];
+      case 'payment':
+        return this.getVendorPaymentTerms(v);
+      default:
+        return ['Included', 'Excluded', 'Not Applicable'];
+    }
+  }
+
+  isTermCustom(t: TermRow, v: VendorColumn): boolean {
+    const cellKey = `${t.id}_${v.id}`;
+    if (this.termCustomModes[cellKey] !== undefined) {
+      return this.termCustomModes[cellKey];
+    }
+    const val = (t.values[v.id] || '').trim();
+    if (!val || val === '-') {
+      return false;
+    }
+    const options = this.getTermOptions(t, v);
+    return !options.some(opt => opt.toLowerCase() === val.toLowerCase());
+  }
+
+  onTermDropdownChange(t: TermRow, v: VendorColumn, selectedVal: string): void {
+    const cellKey = `${t.id}_${v.id}`;
+    if (selectedVal === '__custom__') {
+      this.termCustomModes[cellKey] = true;
+      if (t.values[v.id] === '__custom__') {
+        t.values[v.id] = '';
+      }
+    } else {
+      this.termCustomModes[cellKey] = false;
+      t.values[v.id] = selectedVal;
+    }
+    this.cdr.markForCheck();
+  }
+
+  setTermCustomMode(t: TermRow, v: VendorColumn, isCustom: boolean): void {
+    const cellKey = `${t.id}_${v.id}`;
+    this.termCustomModes[cellKey] = isCustom;
+    this.cdr.markForCheck();
+  }
+
+  syncVendorPaymentTerms(v: VendorColumn): void {
+    if (!v.name) return;
+    const vNameNorm = v.name.trim().toLowerCase();
+    const matched = this.vendorList.find(vl => (vl.vendorName || '').trim().toLowerCase() === vNameNorm);
+    if (matched && matched.creditDays) {
+      const raw = matched.creditDays.trim();
+      const formatted = (raw.toLowerCase().includes('credit') || raw.toLowerCase().includes('advance') || raw.toLowerCase().includes('immediate'))
+        ? raw
+        : `${raw} Credit`;
+      const ptTerm = this.terms.find(t => this.getTermType(t.termName) === 'payment');
+      if (ptTerm && (!ptTerm.values[v.id] || ptTerm.values[v.id] === '-' || ptTerm.values[v.id] === '')) {
+        ptTerm.values[v.id] = formatted;
+      }
+    }
+  }
+
   addTermRow(): void {
     const nextSNo = this.terms.length + 1;
     const values: { [vendorId: string]: string } = {};
     this.vendors.forEach(v => values[v.id] = '');
     this.terms.push({
-      id: 't_' + Date.now(),
+      id: 't_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6),
       sNo: nextSNo,
       termName: 'New Term',
       values
     });
+    this.cdr.markForCheck();
+  }
+
+  deleteTermRow(index: number): void {
+    if (this.terms.length <= 1) return;
+    this.terms.splice(index, 1);
+    this.terms.forEach((t, idx) => t.sNo = idx + 1);
     this.cdr.markForCheck();
   }
 
@@ -2038,10 +2539,64 @@ export class CostComparisonComponent implements OnInit {
     return total.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
-  // Save to DB and LocalStorage
+  // Load Saved Comparison History from DB and LocalStorage
+  loadHistory(): void {
+    try {
+      const raw = localStorage.getItem(this.historyStorageKey);
+      if (raw) {
+        this.savedComparisons = JSON.parse(raw);
+        this.cdr.markForCheck();
+      }
+    } catch (e) {}
+
+    this.http.get<{ success: boolean; data: any[] }>(this.apiUrl).subscribe({
+      next: (res) => {
+        if (res && res.success && Array.isArray(res.data) && res.data.length > 0) {
+          this.savedComparisons = res.data;
+          try {
+            localStorage.setItem(this.historyStorageKey, JSON.stringify(res.data));
+          } catch (e) {}
+          this.cdr.markForCheck();
+        }
+      },
+      error: () => {}
+    });
+  }
+
+  saveToLocalHistory(payload: any): void {
+    try {
+      let list = [...this.savedComparisons];
+      const existingIdx = payload.id !== undefined && payload.id !== null
+        ? list.findIndex(c => String(c.id) === String(payload.id))
+        : -1;
+
+      const record = {
+        ...payload,
+        id: payload.id || ('local_' + Date.now()),
+        updatedAt: new Date().toISOString(),
+        createdAt: payload.createdAt || new Date().toISOString()
+      };
+
+      if (existingIdx >= 0) {
+        list[existingIdx] = record;
+      } else {
+        list.unshift(record);
+      }
+
+      this.savedComparisons = list;
+      localStorage.setItem(this.historyStorageKey, JSON.stringify(list));
+      this.cdr.markForCheck();
+    } catch (e) {
+      console.error('Error saving local history:', e);
+    }
+  }
+
+  // Save to DB and LocalStorage History
   saveComparison(): void {
     this.saving = true;
-    const payload = {
+    const l1Info = this.getItemL1Vendor({ vendors: this.vendors, materials: this.materials });
+
+    const payload: any = {
       projectName: this.projectName,
       comparisonDate: this.comparisonDate,
       vendors: this.vendors,
@@ -2050,23 +2605,194 @@ export class CostComparisonComponent implements OnInit {
       clientPayments: this.clientPayments,
       preparedBy: this.preparedBy,
       approvedBy: this.approvedBy,
-      commentsDescription: this.commentsDescription
+      commentsDescription: this.commentsDescription,
+      status: 'Saved',
+      lowestVendorName: l1Info?.vendor?.name || '',
+      lowestVendorAmount: l1Info?.amount || 0,
+      savedAt: new Date().toISOString()
     };
 
+    if (this.currentComparisonId) {
+      payload.id = this.currentComparisonId;
+    }
+
+    // Ensure vendor contacts sync to Vendor Ledger
+    this.vendors.forEach(v => {
+      if (v.name && v.contact) {
+        this.syncContactToVendorLedger(v);
+      }
+    });
+
+    // 1. Immediately cache in current draft & history list
     try {
       localStorage.setItem(this.storageKey, JSON.stringify(payload));
     } catch (e) {}
+    this.saveToLocalHistory(payload);
 
-    this.http.post(this.apiUrl, payload).subscribe({
-      next: () => {
+    // 2. Persist to Backend API
+    const isNumericId = this.currentComparisonId && (typeof this.currentComparisonId === 'number' || /^\d+$/.test(String(this.currentComparisonId)));
+    const req$ = isNumericId
+      ? this.http.put(`${this.apiUrl}/${this.currentComparisonId}`, payload)
+      : this.http.post(this.apiUrl, payload);
+
+    req$.subscribe({
+      next: (res: any) => {
         this.saving = false;
+        if (res?.data?.id) {
+          this.currentComparisonId = res.data.id;
+        }
         this.flashSaved();
+        this.loadHistory();
       },
       error: () => {
         this.saving = false;
         this.flashSaved();
       }
     });
+  }
+
+  loadComparisonIntoMatrix(item: any): void {
+    this.currentComparisonId = item.id;
+    this.projectName = item.projectName || 'Residential Sites';
+    this.selectedProjectConfig = this.projectConfigOptions.includes(this.projectName) ? this.projectName : 'Others';
+    if (this.selectedProjectConfig === 'Others') {
+      this.customProjectName = this.projectName;
+    } else {
+      this.customProjectName = '';
+    }
+
+    if (item.comparisonDate) {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(item.comparisonDate)) {
+        const [y, m, d] = item.comparisonDate.split('-');
+        this.comparisonDate = `${d}/${m}/${y}`;
+      } else {
+        this.comparisonDate = item.comparisonDate;
+      }
+    }
+
+    this.vendors = item.vendors && item.vendors.length > 0
+      ? JSON.parse(JSON.stringify(item.vendors))
+      : [
+          { id: 'v1', name: '', contact: '', rank: 'L1' },
+          { id: 'v2', name: '', contact: '', rank: 'L2' },
+          { id: 'v3', name: '', contact: '', rank: 'L3' }
+        ];
+
+    // Synchronize contacts and payment terms from Vendor Ledger
+    this.syncAllVendorsFromLedger();
+
+    this.materials = item.materials && item.materials.length > 0
+      ? JSON.parse(JSON.stringify(item.materials))
+      : [this.createEmptyMaterialRow(1)];
+
+    this.terms = item.terms && item.terms.length > 0
+      ? JSON.parse(JSON.stringify(item.terms))
+      : [];
+
+    this.clientPayments = item.clientPayments
+      ? JSON.parse(JSON.stringify(item.clientPayments))
+      : [];
+
+    this.preparedBy = item.preparedBy || 'DINESH KUMAR';
+    this.approvedBy = item.approvedBy || 'K KARTHIKEYAN';
+    this.commentsDescription = item.commentsDescription || '';
+
+    this.loadAllLinkedClientsExpenses();
+    this.activeTab = 'matrix';
+    this.loadedQuoteNotice = `Quote #${item.id} (${this.projectName}) loaded into matrix`;
+    this.cdr.markForCheck();
+  }
+
+  createNewComparison(): void {
+    this.currentComparisonId = null;
+    this.loadedQuoteNotice = null;
+    this.resetToEmptyComparison();
+    this.activeTab = 'matrix';
+    this.cdr.markForCheck();
+  }
+
+  deleteComparison(id: number | string, event?: Event): void {
+    if (event) event.stopPropagation();
+    if (!confirm(`Are you sure you want to delete quote #${id} from history?`)) {
+      return;
+    }
+
+    this.savedComparisons = this.savedComparisons.filter(c => String(c.id) !== String(id));
+    try {
+      localStorage.setItem(this.historyStorageKey, JSON.stringify(this.savedComparisons));
+    } catch (e) {}
+
+    if (typeof id === 'number' || (typeof id === 'string' && /^\d+$/.test(id))) {
+      this.http.delete(`${this.apiUrl}/${id}`).subscribe({
+        next: () => this.loadHistory(),
+        error: () => {}
+      });
+    }
+
+    if (String(this.currentComparisonId) === String(id)) {
+      this.currentComparisonId = null;
+      this.loadedQuoteNotice = null;
+    }
+    this.cdr.markForCheck();
+  }
+
+  exportHistoryItemToPdf(item: any): void {
+    this.loadComparisonIntoMatrix(item);
+    setTimeout(() => {
+      this.exportToPdf();
+    }, 250);
+  }
+
+  exportHistoryItemToExcel(item: any): void {
+    this.loadComparisonIntoMatrix(item);
+    setTimeout(() => {
+      this.exportToExcel();
+    }, 250);
+  }
+
+  get filteredHistory(): any[] {
+    const q = (this.historySearchQuery || '').trim().toLowerCase();
+    if (!q) return this.savedComparisons;
+    return this.savedComparisons.filter(item => {
+      const pName = (item.projectName || '').toLowerCase();
+      const dStr = (item.comparisonDate || '').toLowerCase();
+      const idStr = String(item.id || '').toLowerCase();
+      const vendorsStr = (item.vendors || []).map((v: any) => v.name || '').join(' ').toLowerCase();
+      const materialsStr = (item.materials || []).map((m: any) => m.name || '').join(' ').toLowerCase();
+      return pName.includes(q) || dStr.includes(q) || idStr.includes(q) || vendorsStr.includes(q) || materialsStr.includes(q);
+    });
+  }
+
+  getItemSubTotal(item: any, vendorId: string): number {
+    if (!item?.materials || !Array.isArray(item.materials)) return 0;
+    return item.materials.reduce((sum: number, m: any) => {
+      const amt = m.amounts?.[vendorId] !== null && m.amounts?.[vendorId] !== undefined
+        ? Number(m.amounts[vendorId])
+        : ((Number(m.rates?.[vendorId]) || 0) * (Number(m.qty) || 0));
+      return sum + (isNaN(amt) ? 0 : amt);
+    }, 0);
+  }
+
+  getItemL1Vendor(item: any): { vendor: any; amount: number } | null {
+    if (!item?.vendors || item.vendors.length === 0) return null;
+    const rankedL1 = item.vendors.find((v: any) => v.rank === 'L1' && v.name);
+    if (rankedL1) {
+      return { vendor: rankedL1, amount: this.getItemSubTotal(item, rankedL1.id) };
+    }
+    let lowest: { vendor: any; amount: number } | null = null;
+    item.vendors.forEach((v: any) => {
+      if (!v.name) return;
+      const tot = this.getItemSubTotal(item, v.id);
+      if (tot > 0 && (!lowest || tot < lowest.amount)) {
+        lowest = { vendor: v, amount: tot };
+      }
+    });
+    return lowest || (item.vendors[0] ? { vendor: item.vendors[0], amount: this.getItemSubTotal(item, item.vendors[0].id) } : null);
+  }
+
+  getClientPaymentsTotal(item: any): number {
+    if (!item?.clientPayments || !Array.isArray(item.clientPayments)) return 0;
+    return item.clientPayments.reduce((sum: number, cp: any) => sum + (Number(cp.paidForMaterial) || 0), 0);
   }
 
   private flashSaved(): void {

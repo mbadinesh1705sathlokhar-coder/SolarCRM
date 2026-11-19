@@ -1,4 +1,34 @@
+const { Op } = require('sequelize');
 const { BomMaterialMaster } = require('../models/BomMaterialMaster');
+const { MasterList, MasterListItem } = require('../models/MasterList');
+
+async function getKnownVendorNames() {
+    try {
+        const vendorNames = new Set();
+        const vendorLists = await MasterList.findAll({
+            where: {
+                title: {
+                    [Op.in]: ['Vendors', 'Vendor', 'Vendor Name', 'Vendor_Name', 'Office Vendors']
+                }
+            }
+        });
+        if (vendorLists && vendorLists.length > 0) {
+            const listIds = vendorLists.map(l => l.id);
+            const items = await MasterListItem.findAll({
+                where: { listId: { [Op.in]: listIds } }
+            });
+            items.forEach(it => {
+                if (it.itemValue) {
+                    vendorNames.add(it.itemValue.trim().toLowerCase());
+                }
+            });
+        }
+        return vendorNames;
+    } catch (e) {
+        console.error('Error fetching known vendor names for BOM guard:', e);
+        return new Set();
+    }
+}
 
 // Initial default seed items for BOM Material Master
 const initialBomMaterialsSeed = [
@@ -143,6 +173,7 @@ async function seedBomMaterialsIfEmpty() {
 // GET all BOM materials
 async function getAllBomMaterials(req, res) {
     try {
+        const knownVendors = await getKnownVendorNames();
         const items = await BomMaterialMaster.findAll({
             order: [
                 ['groupName', 'ASC'],
@@ -152,9 +183,15 @@ async function getAllBomMaterials(req, res) {
             ]
         });
 
+        // Filter out any accidental vendor entries
+        const validItems = items.filter(item => {
+            const grp = (item.groupName || '').trim().toLowerCase();
+            return !knownVendors.has(grp);
+        });
+
         // Group by groupName
         const grouped = {};
-        items.forEach(item => {
+        validItems.forEach(item => {
             const grp = item.groupName;
             if (!grouped[grp]) {
                 grouped[grp] = [];
@@ -172,7 +209,7 @@ async function getAllBomMaterials(req, res) {
 
         res.json({
             success: true,
-            data: items,
+            data: validItems,
             grouped: grouped
         });
     } catch (err) {
@@ -185,10 +222,15 @@ async function getAllBomMaterials(req, res) {
 async function saveMaterialGroupSpecs(req, res) {
     try {
         const { groupName, items, groupGstPercent, allGroups } = req.body;
+        const knownVendors = await getKnownVendorNames();
 
         if (allGroups && typeof allGroups === 'object' && Object.keys(allGroups).length > 0) {
             for (const [grp, grpItems] of Object.entries(allGroups)) {
                 if (!grp) continue;
+                if (knownVendors.has(grp.trim().toLowerCase())) {
+                    console.warn(`[bomMaterialController] Skipping vendor name "${grp}" from saveMaterialGroupSpecs`);
+                    continue;
+                }
                 await BomMaterialMaster.destroy({ where: { groupName: grp.trim() } });
                 if (Array.isArray(grpItems) && grpItems.length > 0) {
                     const defaultGroupUom = grp.trim().toLowerCase() === 'cables' ? 'Meter' : 'Nos';
@@ -212,16 +254,21 @@ async function saveMaterialGroupSpecs(req, res) {
             const allUpdated = await BomMaterialMaster.findAll({
                 order: [['groupName', 'ASC'], ['categoryType', 'ASC'], ['sortOrder', 'ASC'], ['id', 'ASC']]
             });
+            const validAllUpdated = allUpdated.filter(item => !knownVendors.has((item.groupName || '').trim().toLowerCase()));
 
             return res.json({
                 success: true,
                 message: 'All material group specifications updated successfully.',
-                data: allUpdated
+                data: validAllUpdated
             });
         }
 
         if (!groupName) {
             return res.status(400).json({ success: false, message: 'groupName or allGroups is required' });
+        }
+
+        if (knownVendors.has(groupName.trim().toLowerCase())) {
+            return res.status(400).json({ success: false, message: `"${groupName}" is a vendor and cannot be saved as a BOM material group.` });
         }
 
         // Delete existing items for this group
@@ -269,6 +316,11 @@ async function createBomMaterialItem(req, res) {
             return res.status(400).json({ success: false, message: 'groupName and specification are required' });
         }
 
+        const knownVendors = await getKnownVendorNames();
+        if (knownVendors.has(groupName.trim().toLowerCase())) {
+            return res.status(400).json({ success: false, message: `"${groupName}" is a vendor and cannot be added as a BOM material group.` });
+        }
+
         const defaultGst = gstPercent !== undefined ? Number(gstPercent) : (groupName.trim() === 'Panels' ? 12 : 18);
         const created = await BomMaterialMaster.create({
             groupName: groupName.trim(),
@@ -310,10 +362,16 @@ async function syncMaterialGroupsWithUom(req, res) {
             return res.status(400).json({ success: false, message: 'groups must be an array' });
         }
 
+        const knownVendors = await getKnownVendorNames();
+
         for (const item of groups) {
             const grp = (item.groupName || '').trim();
             const uom = (item.defaultUom || 'Nos').trim();
             if (!grp) continue;
+            if (knownVendors.has(grp.toLowerCase())) {
+                console.warn(`[bomMaterialController] Skipping vendor name "${grp}" from syncMaterialGroupsWithUom`);
+                continue;
+            }
 
             const existing = await BomMaterialMaster.findAll({ where: { groupName: grp } });
             if (existing.length > 0) {
@@ -342,9 +400,11 @@ async function syncMaterialGroupsWithUom(req, res) {
             ]
         });
 
+        const validItems = items.filter(item => !knownVendors.has((item.groupName || '').trim().toLowerCase()));
+
         // Group by groupName
         const grouped = {};
-        items.forEach(item => {
+        validItems.forEach(item => {
             const grp = item.groupName;
             if (!grouped[grp]) {
                 grouped[grp] = [];
@@ -363,7 +423,7 @@ async function syncMaterialGroupsWithUom(req, res) {
         res.json({
             success: true,
             message: 'Material groups and default UOMs synced successfully',
-            data: items,
+            data: validItems,
             grouped: grouped
         });
     } catch (err) {

@@ -151,7 +151,8 @@ async function ensureInventoryColumns() {
         await checkAndAdd('inventory_inward_items', 'material_group', 'VARCHAR(150) NULL');
         await checkAndAdd('inventory_inward_items', 'category_type', 'VARCHAR(150) NULL');
         await checkAndAdd('inventory_inward_items', 'specification', 'VARCHAR(255) NULL');
-        // Vendor Bank Account Columns
+        // Vendor Bank Account & Contact Columns
+        await checkAndAdd('office_vendors', 'phone_no', 'VARCHAR(50) NULL');
         await checkAndAdd('office_vendors', 'account_number', 'VARCHAR(100) NULL');
         await checkAndAdd('office_vendors', 'cc_acc_no', 'VARCHAR(100) NULL');
         await checkAndAdd('office_vendors', 'bank_name', 'VARCHAR(150) NULL');

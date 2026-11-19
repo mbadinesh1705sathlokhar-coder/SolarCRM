@@ -98,81 +98,139 @@
             <th style="width: 140px;" class="text-center">Actions</th>
           </tr>
         </thead>
-        <tbody>
-          <tr *ngIf="loading">
+        <!-- Loading State -->
+        <tbody *ngIf="loading">
+          <tr>
             <td colspan="6" class="text-center py-4 text-muted">
               <div class="spinner-border spinner-border-sm text-success me-2"></div>
               Loading warehouse materials...
             </td>
           </tr>
-          <tr *ngIf="!loading && filteredMaterials.length === 0">
+        </tbody>
+
+        <!-- Empty State -->
+        <tbody *ngIf="!loading && filteredMaterials.length === 0">
+          <tr>
             <td colspan="6" class="text-center py-5 text-muted">
               <i class="bi bi-box fs-2 d-block mb-2 text-secondary"></i>
               No materials found in warehouse. Click <strong>Add Material</strong> to stock items.
             </td>
           </tr>
-          <tr *ngFor="let m of filteredMaterials" class="align-middle">
-            <!-- Materials: Clickable to edit (compact text, no edit icon) -->
-            <td class="py-2">
-              <a href="javascript:void(0)" 
-                 class="text-decoration-none hover-link d-inline-flex align-items-center flex-wrap"
-                 style="gap: 5px; cursor: pointer;"
-                 (click)="openEditModal(m)" 
-                 title="Click to view and edit material details">
-                <span *ngIf="m.categoryType && m.categoryType !== 'Standard'" class="badge bg-primary-subtle text-primary border px-2 py-0.5 rounded-2 shadow-xs" style="font-size: 0.72rem; font-weight: 600;">
-                  {{ m.categoryType }}
-                </span>
-                <span class="fw-semibold text-dark" style="font-size: 0.8rem; margin-left: 2px;">
-                  {{ getCleanSpec(m) }}
-                </span>
-              </a>
-            </td>
-            <!-- Description -->
-            <td class="small text-secondary text-truncate" style="max-width: 300px;" [title]="getCleanDescription(m)">
-              {{ getCleanDescription(m) }}
-            </td>
-            <!-- Unit -->
-            <td>
-              <span class="badge bg-light text-dark border">{{ m.unit }}</span>
-            </td>
-            <!-- In-Stock -->
-            <td class="text-end font-mono fw-bold fs-7" 
-                [class.text-danger]="m.status === 'Out of Stock'" 
-                [class.text-low-stock]="m.status === 'Low Stock'" 
-                [class.text-success]="m.status === 'In Stock'">
-              {{ m.inStock | number:'1.0-2' }}
-            </td>
-            <!-- Status -->
-            <td class="text-center">
-              <span class="stock-badge"
-                    [ngClass]="{
-                      'stock-in-stock': m.status === 'In Stock',
-                      'stock-low-stock': m.status === 'Low Stock',
-                      'stock-out-of-stock': m.status === 'Out of Stock'
-                    }">
-                <i class="bi me-1"
-                   [class.bi-check-circle-fill]="m.status === 'In Stock'"
-                   [class.bi-exclamation-triangle-fill]="m.status === 'Low Stock'"
-                   [class.bi-x-circle-fill]="m.status === 'Out of Stock'"></i>
-                {{ m.status }}
-              </span>
-            </td>
-            <!-- Actions: Refresh Return Icon before Delete button -->
-            <td class="text-center text-nowrap">
-              <button class="btn btn-sm btn-outline-primary py-0 px-2 fw-semibold me-1"
-                      style="font-size: 0.76rem;"
-                      (click)="openReturnModal(m)"
-                      title="Return Material to Stock">
-                <i class="bi bi-arrow-repeat me-1"></i>Return
-              </button>
-              <button class="btn btn-sm btn-outline-danger py-0 px-2 fw-semibold"
-                      style="font-size: 0.76rem;"
-                      (click)="confirmDelete(m)"
-                      title="Delete Material">
-                Delete
-              </button>
+        </tbody>
+
+        <!-- Render Group Sections with unique background color & icon -->
+        <tbody *ngFor="let sec of groupedWarehouseSections; trackBy: trackByGroupName" class="warehouse-group-tbody">
+          <!-- Group Header Row with unique background color -->
+          <tr class="warehouse-group-header-row cursor-pointer"
+              (click)="toggleGroupCollapse(sec.groupName)"
+              [style.background-color]="sec.theme.headerBg"
+              [style.border-top]="'2px solid ' + sec.theme.border"
+              [style.border-bottom]="'1.5px solid ' + sec.theme.border"
+              title="Click to collapse / expand group">
+            <td colspan="6" class="py-2 px-3">
+              <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+                <div class="d-flex align-items-center gap-2">
+                  <div class="d-flex align-items-center justify-content-center rounded-2 shadow-2xs"
+                       [style.background-color]="sec.theme.bg"
+                       [style.border]="'1.5px solid ' + sec.theme.border"
+                       style="width: 30px; height: 30px;">
+                    <i class="bi fs-6" [ngClass]="sec.theme.icon" [style.color]="sec.theme.text"></i>
+                  </div>
+                  <span class="fw-bold fst-italic tracking-wide" style="font-size: 0.94rem; letter-spacing: 0.02em;" [style.color]="sec.theme.text">
+                    {{ sec.groupName }} :
+                  </span>
+                  <span class="badge rounded-pill text-white px-2.5 py-1 font-mono shadow-2xs"
+                        [style.background-color]="sec.theme.badgeBg"
+                        style="font-size: 0.72rem;">
+                    {{ sec.items.length }} item{{ sec.items.length === 1 ? '' : 's' }}
+                  </span>
+                  <i class="bi ms-1 text-secondary" [ngClass]="isGroupCollapsed(sec.groupName) ? 'bi-chevron-right' : 'bi-chevron-down'" style="font-size: 0.75rem;"></i>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                  <span class="badge bg-white text-secondary border px-2.5 py-1 font-mono shadow-2xs" style="font-size: 0.73rem;">
+                    Total In-Stock: <strong class="text-dark">{{ sec.totalInStock | number:'1.0-2' }}</strong>
+                  </span>
+                </div>
+              </div>
             </td>
           </tr>
+
+          <!-- Items under this Material Group -->
+          <ng-container *ngIf="!isGroupCollapsed(sec.groupName)">
+            <tr *ngFor="let rowEntry of sec.items; trackBy: trackByWarehouseRow" 
+                class="align-middle warehouse-item-row"
+                [style.border-left]="'4px solid ' + sec.theme.border"
+                [style.background-color]="sec.theme.rowBg">
+              <!-- Materials: Clickable to edit -->
+              <td class="py-2 ps-3">
+                <a href="javascript:void(0)" 
+                   class="text-decoration-none hover-link d-inline-flex align-items-center flex-wrap"
+                   style="gap: 5px; cursor: pointer;"
+                   (click)="openEditModal(rowEntry.item)" 
+                   title="Click to view and edit material details">
+                  <span class="badge font-mono text-secondary border px-1.5 py-0.5 rounded-1 bg-white me-1 shadow-2xs" style="font-size: 0.70rem;">
+                    {{ rowEntry.subIndex }}
+                  </span>
+                  <span *ngIf="rowEntry.item.categoryType && rowEntry.item.categoryType !== 'Standard'" 
+                        class="badge border px-2 py-0.5 rounded-2 shadow-xs" 
+                        [style.background-color]="sec.theme.bg"
+                        [style.color]="sec.theme.text"
+                        [style.border-color]="sec.theme.border"
+                        style="font-size: 0.72rem; font-weight: 600;">
+                    {{ rowEntry.item.categoryType }}
+                  </span>
+                  <span class="fw-semibold text-dark" style="font-size: 0.82rem; margin-left: 2px;">
+                    {{ getCleanSpec(rowEntry.item) }}
+                  </span>
+                </a>
+              </td>
+              <!-- Description -->
+              <td class="small text-secondary text-truncate" style="max-width: 300px;" [title]="getCleanDescription(rowEntry.item)">
+                {{ getCleanDescription(rowEntry.item) }}
+              </td>
+              <!-- Unit -->
+              <td>
+                <span class="badge bg-white text-dark border">{{ rowEntry.item.unit }}</span>
+              </td>
+              <!-- In-Stock -->
+              <td class="text-end font-mono fw-bold fs-7" 
+                  [class.text-danger]="rowEntry.item.status === 'Out of Stock'" 
+                  [class.text-low-stock]="rowEntry.item.status === 'Low Stock'" 
+                  [class.text-success]="rowEntry.item.status === 'In Stock'">
+                {{ rowEntry.item.inStock | number:'1.0-2' }}
+              </td>
+              <!-- Status -->
+              <td class="text-center">
+                <span class="stock-badge"
+                      [ngClass]="{
+                        'stock-in-stock': rowEntry.item.status === 'In Stock',
+                        'stock-low-stock': rowEntry.item.status === 'Low Stock',
+                        'stock-out-of-stock': rowEntry.item.status === 'Out of Stock'
+                      }">
+                  <i class="bi me-1"
+                     [class.bi-check-circle-fill]="rowEntry.item.status === 'In Stock'"
+                     [class.bi-exclamation-triangle-fill]="rowEntry.item.status === 'Low Stock'"
+                     [class.bi-x-circle-fill]="rowEntry.item.status === 'Out of Stock'"></i>
+                  {{ rowEntry.item.status }}
+                </span>
+              </td>
+              <!-- Actions -->
+              <td class="text-center text-nowrap pe-3">
+                <button class="btn btn-sm btn-outline-primary py-0 px-2 fw-semibold me-1 shadow-2xs"
+                        style="font-size: 0.76rem;"
+                        (click)="openReturnModal(rowEntry.item)"
+                        title="Return Material to Stock">
+                  <i class="bi bi-arrow-repeat me-1"></i>Return
+                </button>
+                <button class="btn btn-sm btn-outline-danger py-0 px-2 fw-semibold shadow-2xs"
+                        style="font-size: 0.76rem;"
+                        (click)="confirmDelete(rowEntry.item)"
+                        title="Delete Material">
+                  Delete
+                </button>
+              </td>
+            </tr>
+          </ng-container>
         </tbody>
       </table>
     </div>

@@ -18,6 +18,11 @@ export interface BomItem {
   dispatchedQty?: number;     // Qty dispatched
   dispatchDate?: string;      // Date when dispatched
   remarks?: string;
+  // Purchase Dashboard fields:
+  vendorName?: string;
+  vendorAmountPaid?: number;
+  utrNo?: string;
+  actualAmountSpent?: number;
 }
 
 export interface Project {
@@ -110,6 +115,7 @@ export interface SiteExpense {
   paymentNote?: string;
   category?: string;
   vendorName?: string;
+  vendor?: string;
   description?: string;
   referenceNo?: string;
   createdAt?: string;

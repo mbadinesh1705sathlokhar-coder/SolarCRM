@@ -11,6 +11,9 @@ async function getAllVendors(req, res) {
         const vendors = await OfficeVendor.findAll({ order: [['vendorName', 'ASC']] });
         const data = vendors.map(v => {
             const json = v.toJSON();
+            const phone = json.phoneNo || json.phone_no || '';
+            json.phoneNo = phone;
+            json.phone_no = phone;
             if (json.materialRates && typeof json.materialRates === 'string') {
                 try {
                     json.materialRates = JSON.parse(json.materialRates);
@@ -124,6 +127,9 @@ async function getVendorWithLedger(req, res) {
         }
 
         const vendorData = vendor.toJSON();
+        const phone = (vendorData.phoneNo || vendorData.phone_no || '').trim();
+        vendorData.phoneNo = phone;
+        vendorData.phone_no = phone;
         vendorData.materialRates = ratesMap;
 
         res.json({
@@ -147,10 +153,12 @@ async function getVendorWithLedger(req, res) {
 // --- CREATE VENDOR ---
 async function createVendor(req, res) {
     try {
-        const { vendorName, salesCoordinator, phoneNo, location, gstNo, materialsSpec, creditDays, description, materialRates, accountNumber, ccAccNo, bankName, ifscCode, branch } = req.body;
+        const { vendorName, salesCoordinator, location, gstNo, materialsSpec, creditDays, description, materialRates, accountNumber, ccAccNo, bankName, ifscCode, branch } = req.body;
         if (!vendorName?.trim()) {
             return res.status(400).json({ success: false, message: 'Vendor Name is required.' });
         }
+
+        const phoneVal = (req.body.phoneNo || req.body.phone_no || req.body.phoneNumber || req.body.contact || req.body.contactNo || req.body.mobile || '').trim();
 
         let ratesJson = null;
         if (materialRates) {
@@ -160,7 +168,7 @@ async function createVendor(req, res) {
         const created = await OfficeVendor.create({
             vendorName: vendorName.trim(),
             salesCoordinator: salesCoordinator || 'Renuka',
-            phoneNo: phoneNo || '',
+            phoneNo: phoneVal,
             location: location || '',
             gstNo: gstNo ? gstNo.trim() : null,
             materialsSpec: Array.isArray(materialsSpec) ? materialsSpec.join(', ') : (materialsSpec || ''),
@@ -204,6 +212,10 @@ async function updateVendor(req, res) {
             return res.status(404).json({ success: false, message: 'Vendor not found' });
         }
         const payload = { ...req.body };
+        const phone = req.body.phoneNo || req.body.phone_no || req.body.phoneNumber || req.body.contact || req.body.contactNo || req.body.mobile;
+        if (phone !== undefined) {
+            payload.phoneNo = String(phone).trim();
+        }
         if (Array.isArray(payload.materialsSpec)) {
             payload.materialsSpec = payload.materialsSpec.join(', ');
         }
@@ -234,6 +246,9 @@ async function updateVendor(req, res) {
         }
 
         const vendorData = vendor.toJSON();
+        const phoneOut = vendorData.phoneNo || vendorData.phone_no || '';
+        vendorData.phoneNo = phoneOut;
+        vendorData.phone_no = phoneOut;
         if (typeof vendorData.materialRates === 'string') {
             try {
                 vendorData.materialRates = JSON.parse(vendorData.materialRates);

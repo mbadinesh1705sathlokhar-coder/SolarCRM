@@ -506,7 +506,7 @@ export class VendorLedgerComponent implements OnInit, OnDestroy {
     this.vendorDetailsForm = {
       vendorName: vendor.vendorName || '',
       salesCoordinator: vendor.salesCoordinator || 'Renuka',
-      phoneNo: vendor.phoneNo || '',
+      phoneNo: (vendor.phoneNo || (vendor as any).phone_no || (vendor as any).phoneNumber || (vendor as any).contactNo || '').trim(),
       location: vendor.location || '',
       gstNo: vendor.gstNo || '',
       creditDays: vendor.creditDays || '30 Days',
@@ -778,7 +778,7 @@ export class VendorLedgerComponent implements OnInit, OnDestroy {
     const payload = {
       vendorName: this.vendorDetailsForm.vendorName.trim(),
       salesCoordinator: this.vendorDetailsForm.salesCoordinator,
-      phoneNo: this.vendorDetailsForm.phoneNo,
+      phoneNo: (this.vendorDetailsForm.phoneNo || '').trim(),
       location: this.vendorDetailsForm.location,
       gstNo: this.vendorDetailsForm.gstNo?.trim() || '',
       creditDays: this.vendorDetailsForm.creditDays,
@@ -833,7 +833,11 @@ export class VendorLedgerComponent implements OnInit, OnDestroy {
 
   openEditVendorModal(v: OfficeVendor & { description?: string }): void {
     this.isEditVendorModal = true;
-    this.vendorForm = { ...v, gstNo: v.gstNo || '' };
+    this.vendorForm = { 
+      ...v, 
+      gstNo: v.gstNo || '',
+      phoneNo: (v.phoneNo || (v as any).phone_no || (v as any).phoneNumber || (v as any).contactNo || '').trim()
+    };
     this.vendorModalMaterials = {};
     this.vendorModalSubcategories = {};
     this.vendorModalMaterialRates = {};
@@ -910,6 +914,7 @@ export class VendorLedgerComponent implements OnInit, OnDestroy {
 
     const payload = {
       ...this.vendorForm,
+      phoneNo: (this.vendorForm.phoneNo || '').trim(),
       gstNo: this.vendorForm.gstNo ? this.vendorForm.gstNo.trim() : '',
       materialsSpec: mats.join(', '),
       materialRates: cleanRates

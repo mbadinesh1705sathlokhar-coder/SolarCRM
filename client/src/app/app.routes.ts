@@ -64,6 +64,7 @@ export const routes: Routes = [
   { path: 'contacts/:tab', redirectTo: 'activity/meetings', pathMatch: 'full' },
   { path: 'payment-ledger', component: PaymentLedgerComponent, canActivate: [authGuard, moduleGuard('finance')] },
   { path: 'expense-ledger', component: ExpenseLedgerComponent, canActivate: [authGuard, moduleGuard('finance')] },
+  { path: 'purchase-dashboard', component: ExpenseLedgerComponent, canActivate: [authGuard, moduleGuard('finance')] },
   { path: 'warehouse-expenses', component: WarehouseExpensesComponent, canActivate: [authGuard, moduleGuard('finance')] },
   { path: 'vendor-ledger', component: VendorLedgerComponent, canActivate: [authGuard, moduleGuard('finance')] },
   { path: 'expo-expenses', component: ExpoExpensesComponent, canActivate: [authGuard, moduleGuard('finance')] },

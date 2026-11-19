@@ -63,11 +63,6 @@
         <i class="bi bi-trash3 text-muted"></i> Clear All
       </button>
       <input #excelFileInput type="file" accept=".xlsx,.xls,.csv" (change)="onExcelUploadSelected($event)" class="d-none">
-      <button class="btn btn-sm btn-info text-white fw-semibold shadow-sm px-3 py-2 d-flex align-items-center gap-1"
-              *ngIf="canAdd()"
-              (click)="openAddModal()">
-        <i class="bi bi-plus-lg"></i> Create Inward
-      </button>
     </div>
   </div>
 
@@ -110,7 +105,7 @@
           <tr *ngIf="!loading && filteredInwards.length === 0">
             <td [attr.colspan]="canViewPricing() ? 8 : 7" class="text-center py-5 text-muted">
               <i class="bi bi-box-arrow-in-down fs-2 d-block mb-2 text-secondary"></i>
-              No inward records found. Click <strong>Create Inward</strong> to receive materials into Warehouse.
+              No inward records found. Inward entries are created automatically when materials are dispatched in Add to Cart.
             </td>
           </tr>
           <tr *ngFor="let inw of filteredInwards; let i = index">

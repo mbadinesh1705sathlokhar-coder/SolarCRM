@@ -107,7 +107,7 @@ export class AuthService {
     }
 
     // Purchase employees can view inventory and finance pages
-    if (['indent', 'warehouse', 'inward', 'gate-pass', 'cart', 'payment-ledger', 'expense-ledger', 'vendor-ledger', 'expo-expenses'].includes(pageKey) && 
+    if (['indent', 'warehouse', 'inward', 'gate-pass', 'cart', 'payment-ledger', 'expense-ledger', 'purchase-dashboard', 'vendor-ledger', 'expo-expenses'].includes(pageKey) && 
         resp.includes('purchase')) {
       return true;
     }
@@ -132,6 +132,7 @@ export class AuthService {
       'sales-dashboard': 'sales',
       'payment-ledger': 'finance',
       'expense-ledger': 'finance',
+      'purchase-dashboard': 'finance',
       'vendor-ledger': 'finance',
       'expo-expenses': 'finance',
       'meetings': 'activity',
@@ -195,7 +196,7 @@ export class AuthService {
     if (perms.navPages) {
       const moduleNavMap: Record<string, string[]> = {
         sales: ['campaigns', 'leads', 'oppurtunities', 'awarded-sites', 'sales-dashboard'],
-        finance: ['payment-ledger', 'expense-ledger', 'vendor-ledger', 'expo-expenses'],
+        finance: ['payment-ledger', 'expense-ledger', 'purchase-dashboard', 'vendor-ledger', 'expo-expenses'],
         activity: ['meetings', 'calls', 'tasks', 'site-plan'],
         inventory: ['indent', 'warehouse', 'inward', 'gate-pass', 'cart'],
         office: ['office-employees', 'office-add-list']
@@ -242,6 +243,7 @@ export class AuthService {
       'awarded-sites': 'sales',
       'payment-ledger': 'finance',
       'expense-ledger': 'finance',
+      'purchase-dashboard': 'finance',
       'warehouse-expenses': 'finance',
       'vendor-ledger': 'finance',
       'expo-expenses': 'finance',
@@ -292,6 +294,7 @@ export class AuthService {
       'awarded-sites': 'sales',
       'payment-ledger': 'finance',
       'expense-ledger': 'finance',
+      'purchase-dashboard': 'finance',
       'warehouse-expenses': 'finance',
       'vendor-ledger': 'finance',
       'expo-expenses': 'finance',
@@ -342,6 +345,7 @@ export class AuthService {
       'awarded-sites': 'sales',
       'payment-ledger': 'finance',
       'expense-ledger': 'finance',
+      'purchase-dashboard': 'finance',
       'warehouse-expenses': 'finance',
       'vendor-ledger': 'finance',
       'expo-expenses': 'finance',

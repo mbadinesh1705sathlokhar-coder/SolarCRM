@@ -41,17 +41,17 @@ export interface VendorPaymentRow {
         <div>
           <div class="d-flex align-items-center gap-2">
             <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1 rounded-2 fw-bold" style="font-size: 0.75rem;">
-              BILLING &bull; VENDOR QUOTATION
+              BILLING &bull; VENDOR PAYMENT REQUEST
             </span>
             <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 rounded-2" *ngIf="savedNotice">
               <i class="bi bi-check2-circle"></i> Saved
             </span>
           </div>
           <h4 class="fw-bold text-dark mt-1 mb-0 d-flex align-items-center gap-2">
-            <i class="bi bi-cash-stack text-danger"></i> Vendor Payment Quotation
+            <i class="bi bi-cash-stack text-danger"></i> Vendor Payment Request
           </h4>
           <p class="text-muted small mb-0">
-            Quote payments for the Accounts Department linked to Vendor Ledger &amp; Client Receipts (SP Numbers).
+            Request payments for the Accounts Department linked to Vendor Ledger.
           </p>
         </div>
 
@@ -67,50 +67,39 @@ export interface VendorPaymentRow {
             <i class="bi bi-file-earmark-pdf-fill"></i> Extract to PDF (Letterhead)
           </button>
           <button type="button" class="btn btn-sm btn-primary shadow-sm d-flex align-items-center gap-1.5 fw-bold" (click)="saveQuote()" [disabled]="saving">
-            <i class="bi bi-cloud-arrow-up-fill"></i> {{ saving ? 'Saving...' : 'Save Quote' }}
+            <i class="bi bi-cloud-arrow-up-fill"></i> {{ saving ? 'Saving...' : 'Save Request' }}
           </button>
         </div>
       </div>
 
       <!-- Info KPI Banner -->
       <div class="row g-3 mb-4">
-        <div class="col-sm-6 col-xl-3">
+        <div class="col-sm-6 col-md-4">
           <div class="kpi-card p-3 rounded-3 bg-white border shadow-xs d-flex align-items-center gap-3">
             <div class="kpi-icon-box bg-primary-subtle text-primary rounded-3 d-flex align-items-center justify-content-center" style="width: 44px; height: 44px;">
               <i class="bi bi-shop fs-5"></i>
             </div>
             <div>
-              <div class="text-muted small fw-semibold">Quoted Vendors</div>
+              <div class="text-muted small fw-semibold">Requested Vendors</div>
               <h5 class="fw-bold mb-0 text-dark">{{ rows.length }}</h5>
             </div>
           </div>
         </div>
-        <div class="col-sm-6 col-xl-3">
+        <div class="col-sm-6 col-md-4">
           <div class="kpi-card p-3 rounded-3 bg-white border shadow-xs d-flex align-items-center gap-3">
             <div class="kpi-icon-box bg-info-subtle text-info rounded-3 d-flex align-items-center justify-content-center" style="width: 44px; height: 44px;">
-              <i class="bi bi-people-fill fs-5"></i>
+              <i class="bi bi-truck fs-5"></i>
             </div>
             <div>
-              <div class="text-muted small fw-semibold">Selected Clients</div>
-              <h5 class="fw-bold mb-0 text-dark">{{ totalClientsCount }}</h5>
+              <div class="text-muted small fw-semibold">Vendor Directory</div>
+              <h5 class="fw-bold mb-0 text-dark">{{ vendorList.length }} Vendors</h5>
             </div>
           </div>
         </div>
-        <div class="col-sm-6 col-xl-3">
-          <div class="kpi-card p-3 rounded-3 bg-white border shadow-xs d-flex align-items-center gap-3">
-            <div class="kpi-icon-box bg-secondary-subtle text-secondary rounded-3 d-flex align-items-center justify-content-center" style="width: 44px; height: 44px;">
-              <i class="bi bi-wallet2 fs-5"></i>
-            </div>
-            <div>
-              <div class="text-muted small fw-semibold">Total Client Receipts</div>
-              <h5 class="fw-bold mb-0 text-secondary">₹ {{ grandTotalClientPayments | number:'1.2-2' }}</h5>
-            </div>
-          </div>
-        </div>
-        <div class="col-sm-6 col-xl-3">
+        <div class="col-12 col-md-4">
           <div class="kpi-card p-3 rounded-3 bg-danger-subtle border border-danger-subtle shadow-xs d-flex align-items-center gap-3">
             <div class="kpi-icon-box bg-danger text-white rounded-3 d-flex align-items-center justify-content-center" style="width: 44px; height: 44px;">
-              <i class="bi bi-check2-all fs-5"></i>
+              <i class="bi bi-cash-stack fs-5"></i>
             </div>
             <div>
               <div class="text-danger-emphasis small fw-bold text-uppercase">Total Amount to be Paid</div>
@@ -128,18 +117,18 @@ export interface VendorPaymentRow {
               <i class="bi bi-search position-absolute top-50 start-0 translate-middle-y ms-2.5 text-muted small"></i>
               <input type="text"
                      class="form-control form-control-sm ps-4"
-                     placeholder="Search vendor or client..."
+                     placeholder="Search vendor or remarks..."
                      [(ngModel)]="searchQuery">
             </div>
             <div class="d-flex align-items-center gap-1.5 text-muted small">
-              <span class="fw-semibold">Quote Date:</span>
+              <span class="fw-semibold">Request Date:</span>
               <input type="date" class="form-control form-control-sm font-mono" [(ngModel)]="quoteCommonDate" (change)="applyDateToAllRows()">
             </div>
           </div>
 
           <div class="d-flex align-items-center gap-2">
-            <button type="button" class="btn btn-sm btn-light border text-muted shadow-none" (click)="resetSampleRows()" title="Load Sample Data">
-              <i class="bi bi-arrow-counterclockwise"></i> Reset / Sample
+            <button type="button" class="btn btn-sm btn-light border text-muted shadow-none" (click)="resetSampleRows()" title="Reset to Empty Row">
+              <i class="bi bi-arrow-counterclockwise"></i> Reset / Empty
             </button>
             <button type="button" class="btn btn-sm btn-outline-danger shadow-none" (click)="clearAllRows()" title="Remove All Rows">
               <i class="bi bi-trash"></i> Clear All
@@ -148,25 +137,23 @@ export interface VendorPaymentRow {
         </div>
       </div>
 
-      <!-- Main Vendor Payment Quotation Table -->
+      <!-- Main Vendor Payment Request Table -->
       <div class="card border-0 shadow-sm rounded-4 overflow-hidden bg-white mb-4">
         <div class="table-responsive">
           <table class="table table-hover align-middle mb-0 vp-table">
             <thead class="table-dark text-white">
               <tr style="font-size: 0.82rem;">
                 <th style="width: 45px;" class="text-center">#</th>
-                <th style="width: 130px;">Date</th>
-                <th style="width: 220px;">Vendor Name (Vendor Ledger)</th>
-                <th style="min-width: 320px;">Client Name (SP Number &amp; Receipts)</th>
-                <th style="width: 170px;" class="text-end">Client Payments (₹)</th>
-                <th style="width: 190px;" class="text-end bg-danger bg-opacity-75">Amount to be paid (₹)</th>
-                <th style="width: 160px;">Remarks</th>
-                <th style="width: 75px;" class="text-center">Action</th>
+                <th style="width: 140px;">Date</th>
+                <th style="min-width: 260px;">Vendor Name (Vendor Ledger)</th>
+                <th style="width: 200px;" class="text-end bg-danger bg-opacity-75">Amount to be paid (₹)</th>
+                <th style="min-width: 280px;">Remarks</th>
+                <th style="width: 80px;" class="text-center">Action</th>
               </tr>
             </thead>
             <tbody>
               <tr *ngIf="filteredRows.length === 0">
-                <td colspan="8" class="text-center py-5 text-muted">
+                <td colspan="6" class="text-center py-5 text-muted">
                   <i class="bi bi-inbox fs-2 d-block text-secondary mb-2"></i>
                   No vendor payment rows match your criteria. Click <strong>Add Vendor Payment Row</strong> to get started.
                 </td>
@@ -183,123 +170,39 @@ export interface VendorPaymentRow {
                   <input type="date"
                          class="form-control form-control-sm font-mono border-slate"
                          [(ngModel)]="row.date"
-                         title="Pick Payment Quote Date">
+                         title="Pick Payment Request Date">
                 </td>
 
-                <!-- Vendor Name (Loaded from Vendor Ledger) -->
+                <!-- Vendor Name (Dropdown only - No text field) -->
                 <td>
-                  <div class="d-flex flex-column gap-1">
-                    <select class="form-select form-select-sm fw-semibold text-dark border-slate"
-                            [(ngModel)]="row.vendorName"
-                            (ngModelChange)="onVendorSelected(row, $event)">
-                      <option value="">-- Choose Vendor --</option>
-                      <option *ngFor="let v of vendorList" [value]="v.vendorName">
-                        {{ v.vendorName }}
-                      </option>
-                      <option value="__custom__">+ Enter Custom Vendor...</option>
-                    </select>
-                    <!-- Custom input if vendor typed manually -->
-                    <input *ngIf="row.vendorName === '__custom__' || isCustomVendor(row.vendorName)"
-                           type="text"
-                           class="form-control form-control-sm mt-1"
-                           placeholder="Type Vendor Name..."
-                           [(ngModel)]="row.vendorName"
-                           (ngModelChange)="onCustomVendorTyped(row)">
-                  </div>
+                  <select class="form-select form-select-sm fw-semibold text-dark border-slate"
+                          [(ngModel)]="row.vendorName"
+                          (ngModelChange)="onVendorSelected(row, $event)">
+                    <option value="">-- Choose Vendor --</option>
+                    <option *ngFor="let v of vendorList" [value]="v.vendorName">
+                      {{ v.vendorName }}
+                    </option>
+                  </select>
                 </td>
 
-                <!-- Multiple Clients with SP Number & Cancel Option -->
-                <td>
-                  <div class="d-flex flex-column gap-1.5">
-                    <!-- Dropdown to choose Client with SP Number -->
-                    <div class="d-flex align-items-center gap-1">
-                      <select #clientSelect
-                              class="form-select form-select-sm client-select-dropdown border-slate"
-                              (change)="onClientDropdownChosen(row, clientSelect)">
-                        <option value="">+ Add Client (with SP Number)...</option>
-                        <option *ngFor="let cp of clientPaymentOptions" [value]="cp.key">
-                          {{ cp.clientName }} ({{ cp.siteId }}) &bull; ₹{{ cp.amount | number:'1.2-2' }}
-                        </option>
-                      </select>
-                    </div>
-
-                    <!-- Selected Clients Chips with Cancel Button -->
-                    <div class="client-chips-container d-flex flex-wrap gap-1.5 mt-1" *ngIf="row.selectedClients.length > 0">
-                      <div *ngFor="let c of row.selectedClients; let cIdx = index"
-                           class="client-chip d-inline-flex align-items-center gap-1.5 px-2 py-1 rounded-2 shadow-xs bg-light border border-primary-subtle text-dark"
-                           style="font-size: 0.76rem;">
-                        <span class="badge bg-primary text-white font-mono px-1.5 py-0.5 rounded-1" style="font-size: 0.68rem;">
-                          {{ c.siteId || 'SP' }}
-                        </span>
-                        <span class="fw-bold text-dark text-truncate" style="max-width: 140px;" [title]="c.clientName">
-                          {{ c.clientName }}
-                        </span>
-                        <span class="text-success font-mono fw-bold">
-                          ₹{{ c.paymentAmount | number:'1.2-2' }}
-                        </span>
-                        <!-- Cancel Button (as requested by user) -->
-                        <button type="button"
-                                class="btn-close-chip btn border-0 p-0 d-inline-flex align-items-center justify-content-center text-danger"
-                                (click)="removeClientFromRow(row, cIdx)"
-                                title="Cancel / Remove this Client">
-                          <i class="bi bi-x-circle-fill"></i>
-                        </button>
-                      </div>
-                    </div>
-
-                    <div *ngIf="row.selectedClients.length === 0" class="small text-muted fst-italic">
-                      No clients chosen. Pick a client above to link receipt.
-                    </div>
-                  </div>
-                </td>
-
-                <!-- Client Payments -->
-                <td class="text-end">
-                  <div class="d-flex flex-column align-items-end">
-                    <input type="number"
-                           class="form-control form-control-sm text-end font-mono border-slate fw-semibold text-secondary"
-                           [(ngModel)]="row.clientPaymentsAmount"
-                           (ngModelChange)="onClientPaymentAmountEdited(row)"
-                           placeholder="0.00">
-                    <small class="text-muted mt-0.5" style="font-size: 0.68rem;" *ngIf="row.selectedClients.length > 1">
-                      Sum of {{ row.selectedClients.length }} clients
-                    </small>
-                  </div>
-                </td>
-
-                <!-- Amount to be Paid (Defaulted to sum of client payments, fully editable by user) -->
+                <!-- Amount to be Paid -->
                 <td class="text-end bg-danger bg-opacity-10">
-                  <div class="d-flex flex-column align-items-end">
-                    <div class="input-group input-group-sm">
-                      <span class="input-group-text bg-white border-danger border-opacity-25 text-danger fw-bold">₹</span>
-                      <input type="number"
-                             class="form-control form-control-sm text-end font-mono fw-bold text-danger border-danger border-opacity-50"
-                             [(ngModel)]="row.amountToBePaid"
-                             (ngModelChange)="onAmountToBePaidManuallyEdited(row)"
-                             placeholder="0.00">
-                    </div>
-                    <div class="d-flex align-items-center gap-1 mt-1">
-                      <span class="badge bg-warning text-dark px-1.5 py-0.5" style="font-size: 0.64rem;" *ngIf="row.isManuallyOverridden">
-                        Manually Edited
-                      </span>
-                      <button *ngIf="row.isManuallyOverridden"
-                              type="button"
-                              class="btn btn-link btn-xs p-0 text-decoration-none text-primary fw-semibold"
-                              style="font-size: 0.68rem;"
-                              (click)="resetAmountToDefault(row)"
-                              title="Reset back to sum of client payments">
-                        ↺ Reset to Sum
-                      </button>
-                    </div>
+                  <div class="input-group input-group-sm">
+                    <span class="input-group-text bg-white border-danger border-opacity-25 text-danger fw-bold">₹</span>
+                    <input type="number"
+                           class="form-control form-control-sm text-end font-mono fw-bold text-danger border-danger border-opacity-50"
+                           [(ngModel)]="row.amountToBePaid"
+                           placeholder="0.00">
                   </div>
                 </td>
 
-                <!-- Remarks -->
+                <!-- Remarks (Medium size Textarea) -->
                 <td>
-                  <input type="text"
-                         class="form-control form-control-sm border-slate"
-                         placeholder="Quote notes..."
-                         [(ngModel)]="row.remarks">
+                  <textarea class="form-control form-control-sm border-slate"
+                            rows="2"
+                            style="font-size: 0.82rem; min-height: 48px; resize: vertical;"
+                            placeholder="Enter remarks / description..."
+                            [(ngModel)]="row.remarks"></textarea>
                 </td>
 
                 <!-- Action -->
@@ -319,11 +222,8 @@ export interface VendorPaymentRow {
             <!-- Table Footer: Grand Totals -->
             <tfoot class="table-light border-top-2 border-dark">
               <tr style="font-size: 0.88rem;">
-                <td colspan="4" class="text-end fw-bold py-3 text-dark">
-                  GRAND TOTAL QUOTATION :
-                </td>
-                <td class="text-end fw-bold py-3 text-secondary font-mono">
-                  ₹ {{ grandTotalClientPayments | number:'1.2-2' }}
+                <td colspan="3" class="text-end fw-bold py-3 text-dark">
+                  GRAND TOTAL REQUEST :
                 </td>
                 <td class="text-end fw-bolder py-3 text-danger font-mono bg-danger bg-opacity-25" style="font-size: 1.05rem;">
                   ₹ {{ grandTotalAmountToBePaid | number:'1.2-2' }}
@@ -337,13 +237,13 @@ export interface VendorPaymentRow {
         </div>
       </div>
 
-      <!-- Bottom Card: Quotation Letterhead Preview & Signatures for Accounts Department -->
+      <!-- Bottom Card: Request Letterhead Preview & Signatures for Accounts Department -->
       <div class="card border-0 shadow-sm rounded-4 bg-white p-4">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 border-bottom pb-2">
           <h6 class="fw-bold text-dark mb-0 d-flex align-items-center gap-2">
             <i class="bi bi-file-earmark-check-fill text-success"></i> Accounts Department Approval Details
           </h6>
-          <span class="text-muted small">These will appear on the extracted Letterhead PDF quotation.</span>
+          <span class="text-muted small">These will appear on the extracted Letterhead PDF payment request.</span>
         </div>
 
         <div class="row g-3">
@@ -438,7 +338,7 @@ export class VendorPaymentComponent implements OnInit {
   private cdr = inject(ChangeDetectorRef);
 
   private apiUrl = 'http://localhost:2000/api/billing/vendor-payments';
-  private storageKey = 'solar_vendor_payment_quotes_v1';
+  private storageKey = 'solar_vendor_payment_requests_v2';
 
   vendorList: (OfficeVendor & { description?: string })[] = [];
   clientPaymentOptions: { key: string; clientName: string; siteId: string; amount: number }[] = [];
@@ -525,7 +425,22 @@ export class VendorPaymentComponent implements OnInit {
     this.cdr.markForCheck();
   }
 
-  // Load existing or sample rows
+  // Create an empty row by default as per requirement
+  createEmptyRow(): VendorPaymentRow {
+    const today = this.quoteCommonDate || new Date().toISOString().split('T')[0];
+    return {
+      id: 'row_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6),
+      date: today,
+      vendorName: '',
+      selectedClients: [],
+      clientPaymentsAmount: 0,
+      amountToBePaid: 0,
+      isManuallyOverridden: false,
+      remarks: ''
+    };
+  }
+
+  // Load existing or default empty rows
   loadSavedOrSampleRows(): void {
     try {
       const cached = localStorage.getItem(this.storageKey);
@@ -538,66 +453,17 @@ export class VendorPaymentComponent implements OnInit {
       }
     } catch (e) {}
 
-    // Fallback sample data matching user's workflow
+    // Fallback: Default empty row
     this.resetSampleRows();
   }
 
   resetSampleRows(): void {
-    const today = new Date().toISOString().split('T')[0];
-    this.rows = [
-      {
-        id: 'row_' + Date.now() + '_1',
-        date: today,
-        vendorName: 'DAHANUKAR',
-        selectedClients: [
-          { id: 'c1', clientName: 'Residential Sites', siteId: 'SP-001', paymentAmount: 15642 }
-        ],
-        clientPaymentsAmount: 15642,
-        amountToBePaid: 15642,
-        isManuallyOverridden: false,
-        remarks: 'TPS rail & mid/end clips supply'
-      },
-      {
-        id: 'row_' + Date.now() + '_2',
-        date: today,
-        vendorName: 'VRM Structures',
-        selectedClients: [
-          { id: 'c2', clientName: 'Residential Sites', siteId: 'SP-001', paymentAmount: 33000 },
-          { id: 'c3', clientName: 'Shri Ram Rooftop', siteId: 'SP-088', paymentAmount: 22000 }
-        ],
-        clientPaymentsAmount: 55000,
-        amountToBePaid: 55000,
-        isManuallyOverridden: false,
-        remarks: '125mm Height 300mm length, clamps & bolts'
-      },
-      {
-        id: 'row_' + Date.now() + '_3',
-        date: today,
-        vendorName: 'Delhivery Freight Logistics',
-        selectedClients: [
-          { id: 'c4', clientName: 'Residential Sites', siteId: 'SP-001', paymentAmount: 1050 }
-        ],
-        clientPaymentsAmount: 1050,
-        amountToBePaid: 1050,
-        isManuallyOverridden: false,
-        remarks: 'Transportation freight charges'
-      }
-    ];
+    this.rows = [this.createEmptyRow()];
     this.cdr.markForCheck();
   }
 
   addRow(): void {
-    const today = this.quoteCommonDate || new Date().toISOString().split('T')[0];
-    this.rows.push({
-      id: 'row_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6),
-      date: today,
-      vendorName: '',
-      selectedClients: [],
-      clientPaymentsAmount: 0,
-      amountToBePaid: 0,
-      isManuallyOverridden: false,
-      remarks: ''
-    });
+    this.rows.push(this.createEmptyRow());
     this.cdr.markForCheck();
   }
 
@@ -745,10 +611,9 @@ export class VendorPaymentComponent implements OnInit {
 
     const payload = {
       quoteDate: this.quoteCommonDate || new Date().toISOString().split('T')[0],
-      title: 'Vendor Payment Quotation for Accounts Department',
+      title: 'Vendor Payment Request to Accounts Department',
       items: this.rows,
       totalAmountToBePaid: this.grandTotalAmountToBePaid,
-      totalClientPayments: this.grandTotalClientPayments,
       preparedBy: this.preparedBy,
       approvedBy: this.approvedBy
     };
@@ -783,16 +648,10 @@ export class VendorPaymentComponent implements OnInit {
     }
 
     const data = this.rows.map((r, idx) => {
-      const clientsStr = r.selectedClients
-        .map(c => `${c.clientName} (${c.siteId}): ₹${c.paymentAmount}`)
-        .join('; ');
-
       return {
         'S.No': idx + 1,
         'Date': r.date,
         'Vendor Name': r.vendorName || 'N/A',
-        'Client Name (SP Number)': clientsStr || 'N/A',
-        'Client Payments (₹)': Number(r.clientPaymentsAmount) || 0,
         'Amount to be paid (₹)': Number(r.amountToBePaid) || 0,
         'Remarks': r.remarks || ''
       };
@@ -803,16 +662,14 @@ export class VendorPaymentComponent implements OnInit {
       'S.No': 'TOTAL' as any,
       'Date': '',
       'Vendor Name': '',
-      'Client Name (SP Number)': `Total ${this.totalClientsCount} clients linked`,
-      'Client Payments (₹)': this.grandTotalClientPayments,
       'Amount to be paid (₹)': this.grandTotalAmountToBePaid,
-      'Remarks': `Quoted for Accounts Department`
+      'Remarks': 'Requested for Accounts Department'
     });
 
     const ws = XLSX.utils.json_to_sheet(data);
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Vendor_Payments');
-    XLSX.writeFile(wb, `Vendor_Payment_Quotation_${new Date().toISOString().split('T')[0]}.xlsx`);
+    XLSX.utils.book_append_sheet(wb, ws, 'Vendor_Payment_Requests');
+    XLSX.writeFile(wb, `Vendor_Payment_Request_${new Date().toISOString().split('T')[0]}.xlsx`);
   }
 
   // Extract to PDF with official Sathlokhar Letterhead (Screenshot 2 Header and Screenshot 3 Footer)
@@ -852,25 +709,19 @@ export class VendorPaymentComponent implements OnInit {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(11);
     doc.setTextColor(15, 23, 42);
-    doc.text('VENDOR PAYMENT QUOTATION — ACCOUNTS DEPARTMENT', pageW / 2, y + 5.5, { align: 'center' });
+    doc.text('VENDOR PAYMENT REQUEST TO ACCOUNTS DEPARTMENT', pageW / 2, y + 5.5, { align: 'center' });
     doc.setFontSize(7.5);
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(100, 116, 139);
-    doc.text(`Payment Quote Date: ${this.quoteCommonDate || new Date().toISOString().split('T')[0]}  |  Ref: VPQ-${Date.now().toString().slice(-6)}`, pageW / 2, y + 9.5, { align: 'center' });
+    doc.text(`Payment Request Date: ${this.quoteCommonDate || new Date().toISOString().split('T')[0]}  |  Ref: VPR-${Date.now().toString().slice(-6)}`, pageW / 2, y + 9.5, { align: 'center' });
     y += 13;
 
-    // Build Table Body
+    // Build Table Body (S.No, Date, Vendor Name, Amount to be paid, Remarks)
     const bodyRows = this.rows.map((r, idx) => {
-      const clientsDesc = r.selectedClients.length > 0
-        ? r.selectedClients.map(c => `${c.clientName} (${c.siteId || 'SP'})\n${(Number(c.paymentAmount) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`).join('\n\n')
-        : '-';
-
       return [
         idx + 1,
         r.date || '',
         r.vendorName || '-',
-        clientsDesc,
-        (Number(r.clientPaymentsAmount) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 }),
         (Number(r.amountToBePaid) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 }),
         r.remarks || '-'
       ];
@@ -881,8 +732,6 @@ export class VendorPaymentComponent implements OnInit {
       '',
       '',
       'TOTAL AMOUNT TO BE PAID :',
-      `Linked ${this.totalClientsCount} Client Projects`,
-      (Number(this.grandTotalClientPayments) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 }),
       (Number(this.grandTotalAmountToBePaid) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 }),
       ''
     ]);
@@ -892,20 +741,18 @@ export class VendorPaymentComponent implements OnInit {
       margin: { top: headerH + 3, bottom: footerH + 3, left: margin, right: margin },
       tableWidth: contentW,
       theme: 'grid',
-      styles: { fontSize: 7.5, cellPadding: 2, textColor: [0, 0, 0], lineColor: [0, 0, 0], lineWidth: 0.25, valign: 'middle' },
-      headStyles: { fillColor: [225, 29, 72], textColor: [255, 255, 255], fontStyle: 'bold', halign: 'center', fontSize: 7.5 },
+      styles: { fontSize: 8, cellPadding: 2.5, textColor: [0, 0, 0], lineColor: [0, 0, 0], lineWidth: 0.25, valign: 'middle' },
+      headStyles: { fillColor: [225, 29, 72], textColor: [255, 255, 255], fontStyle: 'bold', halign: 'center', fontSize: 8 },
       head: [
-        ['S.No', 'Date', 'Vendor Name', 'Client Name (SP Number)', 'Client Payments (INR)', 'Amount to be paid (INR)', 'Remarks']
+        ['S.No', 'Date', 'Vendor Name', 'Amount to be paid (INR)', 'Remarks']
       ],
       body: bodyRows,
       columnStyles: {
-        0: { cellWidth: 10, halign: 'center' },
-        1: { cellWidth: 20, halign: 'center' },
-        2: { cellWidth: 38, fontStyle: 'bold' },
-        3: { cellWidth: 47 },
-        4: { cellWidth: 26, halign: 'right' },
-        5: { cellWidth: 27, halign: 'right', fontStyle: 'bold' },
-        6: { cellWidth: 22 }
+        0: { cellWidth: 12, halign: 'center' },
+        1: { cellWidth: 26, halign: 'center' },
+        2: { cellWidth: 62, fontStyle: 'bold' },
+        3: { cellWidth: 35, halign: 'right', fontStyle: 'bold' },
+        4: { cellWidth: 55 }
       },
       didParseCell: (hookData) => {
         if (hookData.section === 'body' && hookData.row.index === bodyRows.length - 1) {
@@ -955,7 +802,7 @@ export class VendorPaymentComponent implements OnInit {
     doc.text('APPROVED (ACCOUNTS DEPT)', margin + thirdW * 2 + thirdW / 2, finalY + 4, { align: 'center' });
     doc.text(this.approvedBy || 'Accounts Department', margin + thirdW * 2 + thirdW / 2, finalY + signBoxH - 2.5, { align: 'center' });
 
-    doc.save(`Vendor_Payment_Quotation_${new Date().toISOString().split('T')[0]}.pdf`);
+    doc.save(`Vendor_Payment_Request_${new Date().toISOString().split('T')[0]}.pdf`);
   }
 
   // Helper: Amount to Words

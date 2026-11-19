@@ -11,6 +11,30 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 
+export interface WarehouseGroupTheme {
+  bg: string;
+  headerBg: string;
+  rowBg: string;
+  border: string;
+  text: string;
+  badgeBg: string;
+  icon: string;
+}
+
+export interface WarehouseSectionItem {
+  item: WarehouseMaterial;
+  originalIndex: number;
+  subIndex: string;
+}
+
+export interface WarehouseGroupSection {
+  groupIndex: number;
+  groupName: string;
+  theme: WarehouseGroupTheme;
+  items: WarehouseSectionItem[];
+  totalInStock: number;
+}
+
 @Component({
   selector: 'app-warehouse',
   standalone: true,
@@ -261,6 +285,293 @@ export class WarehouseComponent implements OnInit {
     this.isDescriptionCustomized = true;
   }
 
+  collapsedGroups = new Set<string>();
+
+  resolveMaterialGroup(m: Partial<WarehouseMaterial>): string {
+    const rawGroup = (m.materialGroup || '').trim();
+    const rawName = (m.materialName || '').trim();
+    const rawCat = (m.categoryType || '').trim();
+    const rawSpec = (m.specification || '').trim();
+    const combined = `${rawGroup} ${rawName} ${rawCat} ${rawSpec}`.toLowerCase();
+
+    // 1. Check exact known BOM Material Groups first
+    for (const key of this.bomGroupKeys) {
+      if (rawGroup.toLowerCase() === key.toLowerCase()) {
+        return key;
+      }
+    }
+
+    // 2. Pattern matching based on standard solar material categories
+    if (combined.includes('cable') || combined.includes('wire') || combined.includes('sqmm') || combined.includes('xlpo')) {
+      return 'Cables';
+    }
+    if (combined.includes('panel') || combined.includes('mono perc') || combined.includes('topcon') || combined.includes('polycrystalline') || combined.includes('dcr 585w') || combined.includes('wp:')) {
+      return 'Panels';
+    }
+    if (combined.includes('inverter') || combined.includes('solax') || combined.includes('growatt') || combined.includes('deye') || combined.includes('sungrow')) {
+      return 'Inverters';
+    }
+    if (combined.includes('structure') || combined.includes('mms') || combined.includes('mounting') || combined.includes('rail') || combined.includes('channel') || combined.includes('clamp') || combined.includes('bracket')) {
+      return 'Module Mounting Structures';
+    }
+    if (combined.includes('db box') || combined.includes('box') || combined.includes('ajb') || combined.includes('acdb') || combined.includes('dcdb') || combined.includes('distribution box')) {
+      return 'DB Boxes';
+    }
+    if (combined.includes('earthing') || combined.includes('earth') || combined.includes('lightning') || combined.includes('gi flat') || combined.includes('chemical earthing') || combined.includes('copper bonded') || combined.includes('arrester')) {
+      return 'Earthing Protection';
+    }
+    if (combined.includes('consumable') || combined.includes('lugs') || combined.includes('gland') || combined.includes('mc4') || combined.includes('chemical bag') || combined.includes('conduit') || combined.includes('pipe') || combined.includes('tape') || combined.includes('nut') || combined.includes('bolt') || combined.includes('fastener')) {
+      return 'Consumables';
+    }
+    if (combined.includes('hand rail') || combined.includes('walkway') || combined.includes('handrail')) {
+      return 'Hand Rails';
+    }
+    if (combined.includes('tata') || combined.includes('spg')) {
+      return 'Tata SPG Package';
+    }
+    if (combined.includes('waree') || combined.includes('waaree')) {
+      return 'Waree';
+    }
+    if (combined.includes('civil') || combined.includes('labour') || combined.includes('cement') || combined.includes('masonry') || combined.includes('foundation')) {
+      return 'Civil & Miscellaneous';
+    }
+    if (combined.includes('installation') || combined.includes('commissioning') || combined.includes('i&c')) {
+      return 'Installation & Commissioning';
+    }
+
+    return rawGroup || 'Other Materials';
+  }
+
+  getGroupTheme(groupName: string): WarehouseGroupTheme {
+    const norm = (groupName || '').toLowerCase().trim();
+    if (norm.includes('cable') || norm.includes('wire')) {
+      return {
+        bg: '#f0f9ff',
+        headerBg: '#e0f2fe',
+        rowBg: '#f8fafc',
+        border: '#0284c7',
+        text: '#0369a1',
+        badgeBg: '#0284c7',
+        icon: 'bi-plugin'
+      };
+    }
+    if (norm.includes('panel')) {
+      return {
+        bg: '#fffbeb',
+        headerBg: '#fef3c7',
+        rowBg: '#fffdf5',
+        border: '#d97706',
+        text: '#92400e',
+        badgeBg: '#d97706',
+        icon: 'bi-sun'
+      };
+    }
+    if (norm.includes('inverter')) {
+      return {
+        bg: '#f0fdfa',
+        headerBg: '#ccfbf1',
+        rowBg: '#f6fdfc',
+        border: '#0d9488',
+        text: '#0f766e',
+        badgeBg: '#0d9488',
+        icon: 'bi-cpu'
+      };
+    }
+    if (norm.includes('structure') || norm.includes('mounting') || norm.includes('mms')) {
+      return {
+        bg: '#f5f3ff',
+        headerBg: '#ede9fe',
+        rowBg: '#faf8ff',
+        border: '#7c3aed',
+        text: '#5b21b6',
+        badgeBg: '#7c3aed',
+        icon: 'bi-grid-3x3'
+      };
+    }
+    if (norm.includes('box') || norm.includes('db')) {
+      return {
+        bg: '#fefce8',
+        headerBg: '#fef9c3',
+        rowBg: '#fefdf0',
+        border: '#ca8a04',
+        text: '#713f12',
+        badgeBg: '#ca8a04',
+        icon: 'bi-inbox'
+      };
+    }
+    if (norm.includes('earthing') || norm.includes('earth') || norm.includes('lightning')) {
+      return {
+        bg: '#f0fdf4',
+        headerBg: '#dcfce7',
+        rowBg: '#f7fee7',
+        border: '#16a34a',
+        text: '#166534',
+        badgeBg: '#16a34a',
+        icon: 'bi-shield-check'
+      };
+    }
+    if (norm.includes('consumable')) {
+      return {
+        bg: '#fff1f2',
+        headerBg: '#ffe4e6',
+        rowBg: '#fff5f6',
+        border: '#e11d48',
+        text: '#9f1239',
+        badgeBg: '#e11d48',
+        icon: 'bi-tools'
+      };
+    }
+    if (norm.includes('hand rail') || norm.includes('walkway') || norm.includes('handrail')) {
+      return {
+        bg: '#f1f5f9',
+        headerBg: '#e2e8f0',
+        rowBg: '#f8fafc',
+        border: '#475569',
+        text: '#1e293b',
+        badgeBg: '#475569',
+        icon: 'bi-signpost'
+      };
+    }
+    if (norm.includes('tata') || norm.includes('spg')) {
+      return {
+        bg: '#eef2ff',
+        headerBg: '#e0e7ff',
+        rowBg: '#f8f9ff',
+        border: '#4f46e5',
+        text: '#3730a3',
+        badgeBg: '#4f46e5',
+        icon: 'bi-box-seam'
+      };
+    }
+    if (norm.includes('waree') || norm.includes('waaree')) {
+      return {
+        bg: '#fff7ed',
+        headerBg: '#ffedd5',
+        rowBg: '#fffaf5',
+        border: '#ea580c',
+        text: '#9a3412',
+        badgeBg: '#ea580c',
+        icon: 'bi-sun-fill'
+      };
+    }
+    if (norm.includes('civil')) {
+      return {
+        bg: '#f8fafc',
+        headerBg: '#f1f5f9',
+        rowBg: '#fafbfc',
+        border: '#64748b',
+        text: '#334155',
+        badgeBg: '#64748b',
+        icon: 'bi-hammer'
+      };
+    }
+    if (norm.includes('installation') || norm.includes('commissioning') || norm.includes('i&c')) {
+      return {
+        bg: '#fdf4ff',
+        headerBg: '#fae8ff',
+        rowBg: '#fdf8ff',
+        border: '#c026d3',
+        text: '#701a75',
+        badgeBg: '#c026d3',
+        icon: 'bi-gear-wide-connected'
+      };
+    }
+    return {
+      bg: '#f8fafc',
+      headerBg: '#f1f5f9',
+      rowBg: '#ffffff',
+      border: '#64748b',
+      text: '#334155',
+      badgeBg: '#64748b',
+      icon: 'bi-box-seam'
+    };
+  }
+
+  get groupedWarehouseSections(): WarehouseGroupSection[] {
+    const list = this.filteredMaterials;
+    if (!list || list.length === 0) return [];
+
+    const groupMap = new Map<string, { item: WarehouseMaterial; originalIndex: number }[]>();
+
+    const groupOrder = [
+      'Cables',
+      'Panels',
+      'Inverters',
+      'Module Mounting Structures',
+      'DB Boxes',
+      'Earthing Protection',
+      'Consumables',
+      'Hand Rails',
+      'Civil & Miscellaneous',
+      'Tata SPG Package',
+      'Waree',
+      'Installation & Commissioning'
+    ];
+
+    list.forEach((m, idx) => {
+      const grp = this.resolveMaterialGroup(m);
+      if (!groupMap.has(grp)) {
+        groupMap.set(grp, []);
+      }
+      groupMap.get(grp)!.push({ item: m, originalIndex: idx });
+    });
+
+    const sortedGroupNames = Array.from(groupMap.keys()).sort((a, b) => {
+      const idxA = groupOrder.findIndex(g => g.toLowerCase() === a.toLowerCase());
+      const idxB = groupOrder.findIndex(g => g.toLowerCase() === b.toLowerCase());
+      if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+      if (idxA !== -1) return -1;
+      if (idxB !== -1) return 1;
+      return a.localeCompare(b);
+    });
+
+    const sections: WarehouseGroupSection[] = [];
+    let grpIdx = 1;
+
+    for (const groupName of sortedGroupNames) {
+      const rawItems = groupMap.get(groupName) || [];
+      const sectionItems: WarehouseSectionItem[] = rawItems.map((entry, subIdx) => ({
+        item: entry.item,
+        originalIndex: entry.originalIndex,
+        subIndex: `${grpIdx}.${subIdx + 1}`
+      }));
+
+      const totalInStock = sectionItems.reduce((acc, it) => acc + (Number(it.item.inStock) || 0), 0);
+
+      sections.push({
+        groupIndex: grpIdx,
+        groupName: groupName,
+        theme: this.getGroupTheme(groupName),
+        items: sectionItems,
+        totalInStock
+      });
+      grpIdx++;
+    }
+
+    return sections;
+  }
+
+  trackByGroupName(index: number, sec: WarehouseGroupSection): string {
+    return sec.groupName;
+  }
+
+  trackByWarehouseRow(index: number, rowEntry: WarehouseSectionItem): any {
+    return rowEntry.item.id || (rowEntry.item.materialName + '_' + rowEntry.originalIndex);
+  }
+
+  toggleGroupCollapse(groupName: string): void {
+    if (this.collapsedGroups.has(groupName)) {
+      this.collapsedGroups.delete(groupName);
+    } else {
+      this.collapsedGroups.add(groupName);
+    }
+    this.cdr.markForCheck();
+  }
+
+  isGroupCollapsed(groupName: string): boolean {
+    return this.collapsedGroups.has(groupName);
+  }
+
   loadMaterials(): void {
     this.loading = true;
     this.inventoryService.getWarehouseMaterials().subscribe({
@@ -282,9 +593,10 @@ export class WarehouseComponent implements OnInit {
                 spec = parts[1];
               }
             }
+            const normalizedGroup = this.resolveMaterialGroup({ ...m, materialGroup: grp, categoryType: cat, specification: spec });
             return {
               ...m,
-              materialGroup: grp || m.materialGroup,
+              materialGroup: normalizedGroup,
               categoryType: cat || m.categoryType,
               specification: spec || m.specification,
               status: computeStockStatus(m.materialName, m.unit, m.inStock)
@@ -481,6 +793,9 @@ export class WarehouseComponent implements OnInit {
       return;
     }
 
+    const resolvedGrp = this.selectedBomGroup || this.materialForm.materialGroup || this.resolveMaterialGroup(this.materialForm);
+    this.materialForm.materialGroup = resolvedGrp;
+
     // Auto-compute status strictly based on specification
     const stock = parseFloat(this.materialForm.inStock as any) || 0;
     this.materialForm.inStock = stock;
@@ -494,16 +809,9 @@ export class WarehouseComponent implements OnInit {
       this.inventoryService.updateWarehouseMaterial(this.materialForm.id, this.materialForm).subscribe({
         next: (res) => {
           if (res.success) {
-            const idx = this.materials.findIndex(m => m.id === this.materialForm.id);
-            const savedItem = {
-              ...res.data,
-              status: computeStockStatus(res.data.materialName, res.data.unit, res.data.inStock)
-            };
-            if (idx !== -1) {
-              this.materials[idx] = savedItem;
-            }
             this.showToast('Warehouse material updated!', 'success');
             this.closeModal();
+            this.loadMaterials();
           }
           this.cdr.markForCheck();
         },
@@ -513,13 +821,9 @@ export class WarehouseComponent implements OnInit {
       this.inventoryService.createWarehouseMaterial(this.materialForm).subscribe({
         next: (res) => {
           if (res.success) {
-            const newItem = {
-              ...res.data,
-              status: computeStockStatus(res.data.materialName, res.data.unit, res.data.inStock)
-            };
-            this.materials.unshift(newItem);
             this.showToast('Material added to warehouse!', 'success');
             this.closeModal();
+            this.loadMaterials();
           }
           this.cdr.markForCheck();
         },
@@ -820,11 +1124,19 @@ export class WarehouseComponent implements OnInit {
     doc.text(`Total Materials: ${list.length} | Generated on: ${new Date().toLocaleString()}`, 14, 19);
 
     const headers = [
-      ['S.No', 'Material Name', 'Description', 'Unit', 'In Stock', 'Status']
+      ['S.No', 'Group', 'Material Name', 'Description', 'Unit', 'In Stock', 'Status']
     ];
 
-    const body = list.map((m, idx) => [
+    const sortedList = [...list].sort((a, b) => {
+      const grpA = this.resolveMaterialGroup(a);
+      const grpB = this.resolveMaterialGroup(b);
+      if (grpA !== grpB) return grpA.localeCompare(grpB);
+      return (a.materialName || '').localeCompare(b.materialName || '');
+    });
+
+    const body = sortedList.map((m, idx) => [
       idx + 1,
+      this.resolveMaterialGroup(m),
       this.getDisplayMaterialName(m),
       this.getCleanDescription(m),
       m.unit || 'Nos',
@@ -838,7 +1150,7 @@ export class WarehouseComponent implements OnInit {
       startY: 23,
       styles: { fontSize: 8.5, cellPadding: 2.5, overflow: 'linebreak' },
       headStyles: { fillColor: [15, 118, 110], textColor: 255, fontStyle: 'bold' },
-      columnStyles: { 4: { halign: 'right' } },
+      columnStyles: { 5: { halign: 'right' } },
       alternateRowStyles: { fillColor: [248, 250, 252] }
     });
 
@@ -853,9 +1165,16 @@ export class WarehouseComponent implements OnInit {
   exportToExcel(): void {
     const list = this.filteredMaterials;
     if (list.length === 0) return;
-    const headers = ['S.No', 'Material Name', 'Description', 'Unit', 'In Stock', 'Status'];
-    const rows = list.map((m, idx) => [
+    const headers = ['S.No', 'Group', 'Material Name', 'Description', 'Unit', 'In Stock', 'Status'];
+    const sortedList = [...list].sort((a, b) => {
+      const grpA = this.resolveMaterialGroup(a);
+      const grpB = this.resolveMaterialGroup(b);
+      if (grpA !== grpB) return grpA.localeCompare(grpB);
+      return (a.materialName || '').localeCompare(b.materialName || '');
+    });
+    const rows = sortedList.map((m, idx) => [
       idx + 1,
+      `"${this.resolveMaterialGroup(m)}"`,
       `"${this.getDisplayMaterialName(m)}"`,
       `"${this.getCleanDescription(m)}"`,
       `"${m.unit || ''}"`,
@@ -870,6 +1189,7 @@ export class WarehouseComponent implements OnInit {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    this.showToast('Warehouse Stock CSV exported successfully!', 'success');
   }
 
   exportBothPdfAndExcel(): void {

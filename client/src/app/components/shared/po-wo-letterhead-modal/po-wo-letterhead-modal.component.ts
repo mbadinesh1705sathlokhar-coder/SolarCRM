@@ -271,7 +271,8 @@ export interface PoWoTermRow {
                       <div class="fw-bold mb-0.5" style="font-size: 0.78rem;">Delivery address :</div>
                       <input type="text" class="po-inline-input fw-bold mb-0.5 w-100" style="font-size: 0.8rem;"
                              [(ngModel)]="docData.deliveryTitleLine">
-                      <textarea class="po-inline-textarea w-100" rows="2" style="font-size: 0.78rem;"
+                      <textarea class="po-inline-textarea w-100" rows="3" style="font-size: 0.78rem;"
+                                placeholder="Delivery site address..."
                                 [(ngModel)]="docData.deliveryAddress"></textarea>
                     </div>
                   </div>
@@ -986,6 +987,38 @@ export class PoWoLetterheadModalComponent implements OnInit, OnChanges {
     this.fetchNextNumber();
   }
 
+  getCleanAddress(addr?: any): string {
+    if (!addr) return '';
+    const str = String(addr).trim();
+    if (!str || str === '0' || str === '0.0' || str === '0.00' || str === '-' || str === '—' || str.toLowerCase() === 'null') {
+      return '';
+    }
+    const num = Number(str);
+    if (!isNaN(num) && num < 10) {
+      return '';
+    }
+    return str;
+  }
+
+  resolveDeliveryAddress(proj: Project | null, isWh: boolean): string {
+    if (isWh || !proj || (proj.siteId || '').toUpperCase() === 'WAREHOUSE') {
+      const whAddr = this.getCleanAddress(proj?.address);
+      return whAddr || 'Plot No.5171, F2, Sathlokhar, 9th Street, Ram Nagar North Extension, Madipakkam, Chennai - 600091.';
+    }
+
+    const cleanAddr = this.getCleanAddress(proj.address);
+    const loc = (proj.location || '').trim();
+
+    if (cleanAddr) {
+      if (loc && !cleanAddr.toLowerCase().includes(loc.toLowerCase())) {
+        return cleanAddr.toLowerCase().includes('tamil nadu') ? `${cleanAddr}, ${loc}` : `${cleanAddr}, ${loc}, Tamil Nadu.`;
+      }
+      return cleanAddr.toLowerCase().includes('tamil nadu') ? cleanAddr : `${cleanAddr}, Tamil Nadu.`;
+    }
+
+    return `${loc || 'Chennai'}, Tamil Nadu.`;
+  }
+
   initializeDocumentState(): void {
     const today = new Date();
     const dd = String(today.getDate()).padStart(2, '0');
@@ -1001,6 +1034,13 @@ export class PoWoLetterheadModalComponent implements OnInit, OnChanges {
         ...this.docData,
         ...JSON.parse(JSON.stringify(saved))
       };
+      // Auto-populate deliveryAddress from project address if empty or placeholder
+      const resolved = this.resolveDeliveryAddress(this.project, this.isWarehouse || (this.project?.siteId || '').toUpperCase() === 'WAREHOUSE');
+      const currDeliv = (this.docData.deliveryAddress || '').trim();
+      const isPlaceholder = !currDeliv || currDeliv === '0' || currDeliv === `${this.project?.location || 'Chennai'}, Tamil Nadu.`;
+      if (resolved && isPlaceholder) {
+        this.docData.deliveryAddress = resolved;
+      }
       this.selectedVendorName = this.editingExpense.vendorName || '';
       this.paidBy = this.editingExpense.paidBy || 'OFFICE';
       this.recalculateTotals();
@@ -1015,14 +1055,16 @@ export class PoWoLetterheadModalComponent implements OnInit, OnChanges {
       : todayFormatted;
 
     // Delivery address based on Client or Central Warehouse
-    if (this.isWarehouse || !this.project || this.project.siteId.toUpperCase() === 'WAREHOUSE') {
+    const isWh = this.isWarehouse || !this.project || (this.project.siteId || '').toUpperCase() === 'WAREHOUSE';
+    if (isWh || !this.project) {
       this.docData.deliveryTitleLine = 'SWH : Central Warehouse, Sathlokhar H.O, Chennai';
-      this.docData.deliveryAddress = 'Plot No.5171, F2, Sathlokhar, 9th Street, Ram Nagar North Extension, Madipakkam, Chennai - 600091.';
+      this.docData.deliveryAddress = this.resolveDeliveryAddress(this.project, true);
     } else {
-      const cap = String(this.project.siteCapacity || '5').replace(/kw/gi, '').trim();
-      const loc = this.project.location ? `, ${this.project.location}` : ', Chennai';
-      this.docData.deliveryTitleLine = `${this.project.siteId} : ${cap}KW, ${this.project.clientName}${loc}`;
-      this.docData.deliveryAddress = `${this.project.location || 'Chennai'}, Tamil Nadu.`;
+      const proj = this.project;
+      const cap = String(proj.siteCapacity || '5').replace(/kw/gi, '').trim();
+      const loc = proj.location ? `, ${proj.location}` : ', Chennai';
+      this.docData.deliveryTitleLine = `${proj.siteId} : ${cap}KW, ${proj.clientName}${loc}`;
+      this.docData.deliveryAddress = this.resolveDeliveryAddress(proj, false);
     }
 
     const cfg = this.currentTypeConfig;
@@ -2066,7 +2108,7 @@ export class PoWoLetterheadModalComponent implements OnInit, OnChanges {
     doc.text(this.docData.deliveryTitleLine || '', margin + halfWidth + 2, y + 31.5);
     doc.setFont('helvetica', 'normal');
     const delivLines = doc.splitTextToSize(this.docData.deliveryAddress || '', halfWidth - 4);
-    doc.text(delivLines.slice(0, 2), margin + halfWidth + 2, y + 35.5);
+    doc.text(delivLines.slice(0, 3), margin + halfWidth + 2, y + 35.5);
     y += addressBlockH;
 
     // 5. VENDOR GSTIN & PAN | CONTACT & PH. NO ROW

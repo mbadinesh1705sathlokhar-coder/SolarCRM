@@ -10,6 +10,19 @@ function formatToDdMmYyyy(isoDateStr) {
     return isoDateStr;
 }
 
+function cleanAddress(addr) {
+    if (addr === undefined || addr === null) return '';
+    const str = String(addr).trim();
+    if (!str || str === '0' || str === '0.0' || str === '0.00' || str === '-' || str === '—' || str.toLowerCase() === 'null' || str.toLowerCase() === 'undefined') {
+        return '';
+    }
+    const num = Number(str);
+    if (!isNaN(num) && num < 10) {
+        return '';
+    }
+    return str;
+}
+
 // Format project object with calculated fields
 function formatProject(projectInstance) {
     const raw = projectInstance.toJSON ? projectInstance.toJSON() : projectInstance;
@@ -49,8 +62,10 @@ function formatProject(projectInstance) {
             parsedBom = raw.bomItems;
         }
     }
+    const cleanedAddr = cleanAddress(raw.address);
     return {
         ...raw,
+        address: cleanedAddr || (raw.location ? `${raw.location}` : ''),
         siteValue: siteVal,
         ...metrics,
         bomItems: parsedBom,
@@ -288,6 +303,8 @@ exports.createProject = async (req, res) => {
             }
         });
 
+        const cleanedAddr = cleanAddress(address);
+
         if (project) {
             const inputVal = parseFloat(siteValue);
             const finalSiteValue = (!isNaN(inputVal) && inputVal > 0) ? inputVal : project.siteValue;
@@ -298,7 +315,7 @@ exports.createProject = async (req, res) => {
                 location: location !== undefined && location !== '' ? location : project.location,
                 contactNo: contactNo !== undefined && contactNo !== '' ? contactNo : project.contactNo,
                 emailId: emailId !== undefined && emailId !== '' ? emailId : project.emailId,
-                address: address !== undefined && address !== '' ? address : project.address,
+                address: cleanedAddr ? cleanedAddr : (cleanAddress(project.address) || location || ''),
                 siteCapacity: siteCapacity !== undefined && siteCapacity !== '' ? siteCapacity : project.siteCapacity,
                 siteValue: finalSiteValue,
                 siteType: siteType || project.siteType,
@@ -334,7 +351,7 @@ exports.createProject = async (req, res) => {
             location: location || '',
             contactNo: contactNo || '',
             emailId: emailId || '',
-            address: address || '',
+            address: cleanedAddr || location || '',
             siteCapacity: siteCapacity || '',
             siteValue: parseFloat(siteValue) || 0.00,
             siteType: siteType || 'Residential',
@@ -414,6 +431,11 @@ exports.updateProject = async (req, res) => {
             }
         }
 
+        let updatedAddress = cleanAddress(project.address);
+        if (address !== undefined) {
+            updatedAddress = cleanAddress(address);
+        }
+
         await project.update({
             awardedDate: awardedDate !== undefined ? (normalizeDateString(awardedDate) || null) : project.awardedDate,
             siteId: siteId !== undefined ? siteId : project.siteId,
@@ -421,7 +443,7 @@ exports.updateProject = async (req, res) => {
             location: location !== undefined ? location : project.location,
             contactNo: contactNo !== undefined ? contactNo : project.contactNo,
             emailId: emailId !== undefined ? emailId : project.emailId,
-            address: address !== undefined ? address : project.address,
+            address: updatedAddress,
             siteCapacity: siteCapacity !== undefined ? siteCapacity : project.siteCapacity,
             siteValue: siteValue !== undefined ? (parseFloat(siteValue) || 0) : project.siteValue,
             siteType: siteType !== undefined ? siteType : project.siteType,
