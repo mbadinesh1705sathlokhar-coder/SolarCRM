@@ -29,6 +29,7 @@ export interface Employee {
   phoneNo: string;
   emailId: string;
   address: string;
+  joiningDate?: string;
   experience: string;
   username?: string;
   password?: string;

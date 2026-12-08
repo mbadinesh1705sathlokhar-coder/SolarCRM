@@ -49,7 +49,6 @@ export class HeaderComponent implements OnInit, OnDestroy {
     { label: 'Finances', route: '/payment-ledger' },
     { label: 'Office', route: '/office/employees' },
     { label: 'Inventory', route: '/inventory/indent' },
-    { label: 'Analytics', route: '/awarded-sites' },
     { label: 'Calls', route: '/activity/calls' }
   ];
 
@@ -60,7 +59,6 @@ export class HeaderComponent implements OnInit, OnDestroy {
       if (item.label === 'Finances') return this.authService.canViewModule('finance');
       if (item.label === 'Office') return this.authService.isAdmin();
       if (item.label === 'Inventory') return this.authService.canViewModule('inventory');
-      if (item.label === 'Analytics') return true; // Awarded sites / Analytics page accessible to all
       if (item.label === 'Calls') return this.authService.canViewModule('activity');
       return true;
     });
@@ -447,7 +445,7 @@ export class HeaderComponent implements OnInit, OnDestroy {
     } else if (url.includes('/contacts') || url.includes('/activity')) {
       this.activeTopMenu = 'Calls';
     } else if (url.includes('/dashboard') || url.includes('/projects')) {
-      this.activeTopMenu = 'Analytics';
+      this.activeTopMenu = 'Sales';
     }
     this.cdr.markForCheck();
   }
@@ -539,12 +537,51 @@ export class HeaderComponent implements OnInit, OnDestroy {
     });
   }
 
-  @HostListener('document:click', ['$event'])
-  onDocumentClick(event: MouseEvent): void {
-    if (!this.elementRef.nativeElement.contains(event.target)) {
-      this.isNotificationOpen = false;
-      this.isProfileOpen = false;
-      this.cdr.markForCheck();
+  getCalculatedExperience(user: any): string {
+    if (!user) return '-';
+    const baseExpStr = user.experience;
+    const hasBaseExp = baseExpStr !== null && baseExpStr !== undefined && String(baseExpStr).trim() !== '' && String(baseExpStr).trim() !== '-';
+    const explicitJoiningDate = user.joiningDate || user.joining_date;
+
+    if (!explicitJoiningDate && !hasBaseExp) {
+      return '-';
     }
+
+    let baseYears = 0;
+    let baseMonths = 0;
+    if (hasBaseExp) {
+      const clean = String(baseExpStr).replace(/[^0-9.]/g, '').trim();
+      if (clean) {
+        if (clean.includes('.')) {
+          const parts = clean.split('.');
+          baseYears = parseInt(parts[0], 10) || 0;
+          baseMonths = parseInt(parts[1], 10) || 0;
+        } else {
+          baseYears = parseInt(clean, 10) || 0;
+        }
+      }
+    }
+    let elapsedYears = 0;
+    let elapsedMonths = 0;
+    const startDateStr = explicitJoiningDate || user.createdAt || user.created_at;
+    if (startDateStr) {
+      const start = new Date(startDateStr);
+      if (!isNaN(start.getTime())) {
+        const sysDate = new Date();
+        let y = sysDate.getFullYear() - start.getFullYear();
+        let m = sysDate.getMonth() - start.getMonth();
+        let d = sysDate.getDate() - start.getDate();
+        if (d < 0) m -= 1;
+        if (m < 0) { y -= 1; m += 12; }
+        if (y >= 0 && m >= 0) {
+          elapsedYears = y;
+          elapsedMonths = m;
+        }
+      }
+    }
+    const totalMonths = (baseYears + elapsedYears) * 12 + (baseMonths + elapsedMonths);
+    const finalYears = Math.floor(totalMonths / 12);
+    const finalMonths = totalMonths % 12;
+    return `${finalYears}.${finalMonths}`;
   }
 }

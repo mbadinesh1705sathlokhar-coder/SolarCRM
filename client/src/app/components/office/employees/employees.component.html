@@ -216,8 +216,8 @@
 
             <!-- Experience -->
             <td>
-              <span class="badge bg-light text-dark border font-mono">
-                {{ emp.experience || '-' }}
+              <span class="badge bg-light text-dark border font-mono" [title]="getExperienceTooltip(emp)">
+                {{ getCalculatedExperience(emp) }}
               </span>
             </td>
 
@@ -373,14 +373,43 @@
                 </div>
               </div>
 
-              <!-- Address & Experience -->
-              <div class="col-md-8">
+              <!-- Address -->
+              <div class="col-12">
                 <label class="form-label small fw-bold text-dark mb-1">Address</label>
                 <input type="text" class="form-control shadow-sm" placeholder="e.g. Anna Nagar, Chennai, Tamil Nadu" [(ngModel)]="employeeForm.address" name="address">
               </div>
-              <div class="col-md-4">
-                <label class="form-label small fw-bold text-dark mb-1">Experience</label>
-                <input type="text" class="form-control shadow-sm" placeholder="e.g. 4.5 Years" [(ngModel)]="employeeForm.experience" name="experience">
+
+              <!-- Joining Date & Prior Experience -->
+              <div class="col-md-6">
+                <label class="form-label small fw-bold text-dark mb-1">
+                  <i class="bi bi-calendar-check me-1 text-primary"></i>Date of Joining (DOJ)
+                </label>
+                <input type="date" class="form-control shadow-sm font-mono" [(ngModel)]="employeeForm.joiningDate" name="joiningDate">
+              </div>
+
+              <div class="col-md-6">
+                <label class="form-label small fw-bold text-dark mb-1">
+                  <i class="bi bi-briefcase me-1 text-secondary"></i>Starting / Prior Exp
+                </label>
+                <input type="text" class="form-control shadow-sm font-mono" placeholder="e.g. 0 or 1.2" [(ngModel)]="employeeForm.experience" name="experience">
+              </div>
+
+              <!-- Live Dynamic Experience Preview -->
+              <div class="col-12">
+                <div class="p-2.5 px-3 rounded-3 bg-white border d-flex align-items-center justify-content-between shadow-xs">
+                  <div class="d-flex align-items-center gap-2">
+                    <div class="p-1.5 rounded-2 bg-success bg-opacity-10 text-success">
+                      <i class="bi bi-clock-history fs-5"></i>
+                    </div>
+                    <div>
+                      <div class="small fw-bold text-dark mb-0">Total Experience: <span class="font-mono text-success fw-bolder">{{ getCalculatedExperience(employeeForm) }}</span> Years</div>
+                      <small class="text-muted" style="font-size: 0.72rem;">Calculated based on sysdate counting including months</small>
+                    </div>
+                  </div>
+                  <span class="badge bg-success-subtle text-success border border-success-subtle font-mono px-2 py-1" style="font-size: 0.8rem;">
+                    {{ getCalculatedExperience(employeeForm) }} Yrs
+                  </span>
+                </div>
               </div>
             </div>
           </div>

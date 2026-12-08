@@ -158,6 +158,13 @@ async function ensureInventoryColumns() {
         await checkAndAdd('office_vendors', 'bank_name', 'VARCHAR(150) NULL');
         await checkAndAdd('office_vendors', 'ifsc_code', 'VARCHAR(50) NULL');
         await checkAndAdd('office_vendors', 'branch', 'VARCHAR(150) NULL');
+        // Employee Joining Date
+        await checkAndAdd('office_employees', 'joining_date', 'DATE NULL');
+        // Project Master KYC Details
+        await checkAndAdd('project_masters', 'account_no', 'VARCHAR(100) NULL');
+        await checkAndAdd('project_masters', 'bank_name', 'VARCHAR(150) NULL');
+        await checkAndAdd('project_masters', 'aadhar_no', 'VARCHAR(50) NULL');
+        await checkAndAdd('project_masters', 'pan_no', 'VARCHAR(50) NULL');
     } catch (e) {
         console.error('Error in ensureInventoryColumns:', e);
     }

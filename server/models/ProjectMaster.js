@@ -146,6 +146,26 @@ const ProjectMaster = conDb.define('ProjectMaster', {
         allowNull: true,
         field: 'bom_items'
     },
+    accountNo: {
+        type: DataTypes.STRING(100),
+        allowNull: true,
+        field: 'account_no'
+    },
+    bankName: {
+        type: DataTypes.STRING(150),
+        allowNull: true,
+        field: 'bank_name'
+    },
+    aadharNo: {
+        type: DataTypes.STRING(50),
+        allowNull: true,
+        field: 'aadhar_no'
+    },
+    panNo: {
+        type: DataTypes.STRING(50),
+        allowNull: true,
+        field: 'pan_no'
+    },
     orderIndex: {
         type: DataTypes.INTEGER,
         allowNull: false,

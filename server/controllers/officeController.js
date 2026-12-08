@@ -29,7 +29,7 @@ async function getEmployeeById(req, res) {
 
 async function createEmployee(req, res) {
     try {
-        const { name, designation, phoneNo, emailId, address, experience, username, password, role, photo, responsibility, accessPermissions } = req.body;
+        const { name, designation, phoneNo, emailId, address, joiningDate, experience, username, password, role, photo, responsibility, accessPermissions } = req.body;
         if (!name || !designation) {
             return res.status(400).json({ success: false, message: 'Name and Designation are required.' });
         }
@@ -43,6 +43,7 @@ async function createEmployee(req, res) {
             phoneNo: phoneNo || '',
             emailId: emailId || '',
             address: address || '',
+            joiningDate: joiningDate || null,
             experience: experience || '',
             username: username || (emailId || null),
             password: password || null,
@@ -411,6 +412,7 @@ async function loginEmployee(req, res) {
                 phoneNo: employee.phoneNo || '',
                 emailId: employee.emailId,
                 address: employee.address || '',
+                joiningDate: employee.joiningDate || null,
                 experience: employee.experience || '',
                 username: employee.username || employee.emailId,
                 role: employee.role || 'employee',

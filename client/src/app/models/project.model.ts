@@ -60,6 +60,10 @@ export interface Project {
   workInProgressPercentage?: number;
   checkedCount?: number;
   bomItems?: BomItem[] | string;
+  accountNo?: string;
+  bankName?: string;
+  aadharNo?: string;
+  panNo?: string;
   createdAt?: string;
   updatedAt?: string;
 }

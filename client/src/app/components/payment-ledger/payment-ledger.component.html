@@ -180,7 +180,15 @@
               {{ toDisplayDate(p.formattedDate || p.paymentDate) }}
             </td>
             <td class="text-dark fw-semibold">
-              <span class="text-truncate d-inline-block" style="max-width: 340px;" [title]="p.clientSiteName || p.clientName">
+              <a *ngIf="canEdit()"
+                 href="javascript:void(0)"
+                 (click)="startEditPastRecord(p)"
+                 class="text-decoration-none text-dark hover-primary text-truncate d-inline-block cursor-pointer"
+                 style="max-width: 340px;"
+                 [title]="(p.clientSiteName || p.clientName) ? (p.clientSiteName || p.clientName) + ' (Click to edit)' : 'Click to edit payment'">
+                {{ p.clientSiteName || p.clientName }}
+              </a>
+              <span *ngIf="!canEdit()" class="text-truncate d-inline-block" style="max-width: 340px;" [title]="p.clientSiteName || p.clientName">
                 {{ p.clientSiteName || p.clientName }}
               </span>
             </td>
@@ -201,13 +209,11 @@
               ₹ {{ (p.amount || 0) | number:'1.2-2' }}
             </td>
             <td class="text-center">
-              <div class="d-inline-flex align-items-center gap-1.5">
-                <button *ngIf="canEdit()" class="btn btn-sm btn-outline-primary p-1 px-1.5" (click)="startEditPastRecord(p)" title="Edit Payment">
-                  <i class="bi bi-pencil-fill" style="font-size: 0.75rem;"></i>
-                </button>
+              <div class="d-inline-flex align-items-center justify-content-center">
                 <button *ngIf="canDelete()" class="btn btn-sm btn-outline-danger p-1 px-1.5" (click)="deleteClientPaymentRow(p)" title="Delete Payment">
                   <i class="bi bi-trash-fill" style="font-size: 0.75rem;"></i>
                 </button>
+                <span *ngIf="!canDelete()" class="text-muted small">—</span>
               </div>
             </td>
           </tr>
@@ -565,6 +571,32 @@
                 <div class="badge px-2 py-0.5 fs-8 fw-semibold mt-1" [ngClass]="clientCurrentDue > 0 ? 'bg-danger-subtle text-danger border border-danger-subtle' : 'bg-success-subtle text-success border border-success-subtle'">
                   {{ clientCurrentDue > 0 ? 'Pending Collection' : 'Fully Settled' }}
                 </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Client KYC Details Bar -->
+          <div class="card border-0 shadow-sm rounded-4 mb-3 bg-white p-3 border">
+            <div class="d-flex align-items-center gap-2 mb-2 pb-2 border-bottom">
+              <i class="bi bi-person-vcard text-primary"></i>
+              <span class="fw-bold text-dark small text-uppercase" style="letter-spacing: 0.04em;">KYC Details</span>
+            </div>
+            <div class="row text-center g-2 align-items-center">
+              <div class="col-md-3 border-end">
+                <span class="text-muted text-uppercase fw-semibold" style="font-size: 0.72rem; letter-spacing: 0.05em;">Account No.</span>
+                <div class="fw-bold text-dark font-mono mt-1">{{ selectedProjectRef.accountNo || '—' }}</div>
+              </div>
+              <div class="col-md-3 border-end">
+                <span class="text-muted text-uppercase fw-semibold" style="font-size: 0.72rem; letter-spacing: 0.05em;">Bank Name</span>
+                <div class="fw-bold text-dark mt-1">{{ selectedProjectRef.bankName || '—' }}</div>
+              </div>
+              <div class="col-md-3 border-end">
+                <span class="text-muted text-uppercase fw-semibold" style="font-size: 0.72rem; letter-spacing: 0.05em;">Aadhar No.</span>
+                <div class="fw-bold text-dark font-mono mt-1">{{ selectedProjectRef.aadharNo || '—' }}</div>
+              </div>
+              <div class="col-md-3">
+                <span class="text-muted text-uppercase fw-semibold" style="font-size: 0.72rem; letter-spacing: 0.05em;">PAN No.</span>
+                <div class="fw-bold text-dark font-mono text-uppercase mt-1">{{ selectedProjectRef.panNo || '—' }}</div>
               </div>
             </div>
           </div>

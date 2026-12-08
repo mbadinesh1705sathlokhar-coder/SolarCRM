@@ -32,6 +32,11 @@ const Employee = conDb.define('Employee', {
         allowNull: true,
         field: 'address'
     },
+    joiningDate: {
+        type: DataTypes.DATEONLY,
+        allowNull: true,
+        field: 'joining_date'
+    },
     experience: {
         type: DataTypes.STRING(100),
         allowNull: true,

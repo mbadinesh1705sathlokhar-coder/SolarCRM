@@ -277,7 +277,11 @@ exports.createProject = async (req, res) => {
             documents,
             warranty,
             handedOver,
-            bomItems
+            bomItems,
+            accountNo,
+            bankName,
+            aadharNo,
+            panNo
         } = req.body;
 
         if (!siteId || !clientName) {
@@ -334,7 +338,11 @@ exports.createProject = async (req, res) => {
                 documents: documents !== undefined ? Boolean(documents) : project.documents,
                 warranty: warranty !== undefined ? Boolean(warranty) : project.warranty,
                 handedOver: handedOver !== undefined ? Boolean(handedOver) : project.handedOver,
-                bomItems: bomItems !== undefined ? (typeof bomItems === 'string' ? bomItems : JSON.stringify(bomItems)) : project.bomItems
+                bomItems: bomItems !== undefined ? (typeof bomItems === 'string' ? bomItems : JSON.stringify(bomItems)) : project.bomItems,
+                accountNo: accountNo !== undefined ? accountNo : project.accountNo,
+                bankName: bankName !== undefined ? bankName : project.bankName,
+                aadharNo: aadharNo !== undefined ? aadharNo : project.aadharNo,
+                panNo: panNo !== undefined ? panNo : project.panNo
             });
 
             return res.status(200).json({
@@ -370,7 +378,11 @@ exports.createProject = async (req, res) => {
             documents: Boolean(documents),
             warranty: Boolean(warranty),
             handedOver: Boolean(handedOver),
-            bomItems: bomItems !== undefined ? (typeof bomItems === 'string' ? bomItems : JSON.stringify(bomItems)) : null
+            bomItems: bomItems !== undefined ? (typeof bomItems === 'string' ? bomItems : JSON.stringify(bomItems)) : null,
+            accountNo: accountNo || '',
+            bankName: bankName || '',
+            aadharNo: aadharNo || '',
+            panNo: panNo || ''
         });
 
         return res.status(201).json({
@@ -418,7 +430,11 @@ exports.updateProject = async (req, res) => {
             documents,
             warranty,
             handedOver,
-            bomItems
+            bomItems,
+            accountNo,
+            bankName,
+            aadharNo,
+            panNo
         } = req.body;
 
         if (siteId && siteId !== project.siteId) {
@@ -461,7 +477,11 @@ exports.updateProject = async (req, res) => {
             documents: documents !== undefined ? Boolean(documents) : project.documents,
             warranty: warranty !== undefined ? Boolean(warranty) : project.warranty,
             handedOver: handedOver !== undefined ? Boolean(handedOver) : project.handedOver,
-            bomItems: bomItems !== undefined ? (typeof bomItems === 'string' ? bomItems : JSON.stringify(bomItems)) : project.bomItems
+            bomItems: bomItems !== undefined ? (typeof bomItems === 'string' ? bomItems : JSON.stringify(bomItems)) : project.bomItems,
+            accountNo: accountNo !== undefined ? accountNo : project.accountNo,
+            bankName: bankName !== undefined ? bankName : project.bankName,
+            aadharNo: aadharNo !== undefined ? aadharNo : project.aadharNo,
+            panNo: panNo !== undefined ? panNo : project.panNo
         });
 
         return res.status(200).json({

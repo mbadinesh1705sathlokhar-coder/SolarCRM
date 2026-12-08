@@ -1412,7 +1412,20 @@ export class PaymentLedgerComponent implements OnInit, AfterViewInit, OnDestroy 
     });
 
     const finalYSummary = (doc as any).lastAutoTable.finalY || currentY + 20;
-    currentY = finalYSummary + 6;
+    currentY = finalYSummary + 4;
+
+    if (c.accountNo || c.bankName || c.aadharNo || c.panNo) {
+      autoTable(doc, {
+        startY: currentY,
+        head: [['Account No.', 'Bank Name', 'Aadhar No.', 'PAN No.']],
+        body: [[c.accountNo || '-', c.bankName || '-', c.aadharNo || '-', c.panNo || '-']],
+        styles: { fontSize: 8.5, cellPadding: 2.2, halign: 'center' },
+        headStyles: { fillColor: [51, 65, 85], textColor: 255, fontStyle: 'bold' }
+      });
+      currentY = ((doc as any).lastAutoTable.finalY || currentY + 14) + 6;
+    } else {
+      currentY += 2;
+    }
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(10);

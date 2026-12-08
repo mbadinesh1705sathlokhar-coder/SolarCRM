@@ -563,6 +563,97 @@ export class EmployeesComponent implements OnInit, AfterViewInit, OnDestroy {
     });
   }
 
+  /**
+   * Calculates experience formatted as 'Years.Months' (e.g. '1.2' or '3.6')
+   * dynamically based on current system date (sysdate) and joining date / base experience.
+   */
+  getCalculatedExperience(emp: Partial<Employee> | null | undefined): string {
+    if (!emp) return '-';
+
+    const baseExpStr = emp.experience;
+    const hasBaseExp = baseExpStr !== null && baseExpStr !== undefined && String(baseExpStr).trim() !== '' && String(baseExpStr).trim() !== '-';
+    const explicitJoiningDate = emp.joiningDate || (emp as any).joining_date;
+
+    if (!explicitJoiningDate && !hasBaseExp) {
+      return '-';
+    }
+
+    let baseYears = 0;
+    let baseMonths = 0;
+
+    if (hasBaseExp) {
+      const clean = String(baseExpStr).replace(/[^0-9.]/g, '').trim();
+      if (clean) {
+        if (clean.includes('.')) {
+          const parts = clean.split('.');
+          baseYears = parseInt(parts[0], 10) || 0;
+          baseMonths = parseInt(parts[1], 10) || 0;
+        } else {
+          baseYears = parseInt(clean, 10) || 0;
+        }
+      }
+    }
+
+    let elapsedYears = 0;
+    let elapsedMonths = 0;
+
+    const startDateStr = explicitJoiningDate || emp.createdAt || (emp as any).created_at;
+    if (startDateStr) {
+      const start = new Date(startDateStr);
+      if (!isNaN(start.getTime())) {
+        const sysDate = new Date();
+        let y = sysDate.getFullYear() - start.getFullYear();
+        let m = sysDate.getMonth() - start.getMonth();
+        let d = sysDate.getDate() - start.getDate();
+
+        if (d < 0) {
+          m -= 1;
+        }
+        if (m < 0) {
+          y -= 1;
+          m += 12;
+        }
+        if (y >= 0 && m >= 0) {
+          elapsedYears = y;
+          elapsedMonths = m;
+        }
+      }
+    }
+
+    const totalMonths = (baseYears + elapsedYears) * 12 + (baseMonths + elapsedMonths);
+    const finalYears = Math.floor(totalMonths / 12);
+    const finalMonths = totalMonths % 12;
+
+    return `${finalYears}.${finalMonths}`;
+  }
+
+  /**
+   * Generates a descriptive tooltip for the calculated experience.
+   * e.g. "1 Year 2 Months Experience (Joined: 21 Sep 2025)"
+   */
+  getExperienceTooltip(emp: Partial<Employee> | null | undefined): string {
+    if (!emp) return '';
+    const expVal = this.getCalculatedExperience(emp);
+    if (expVal === '-') return 'No experience recorded';
+
+    const parts = expVal.split('.');
+    const years = parseInt(parts[0], 10) || 0;
+    const months = parseInt(parts[1], 10) || 0;
+
+    const yearText = years === 1 ? '1 Year' : `${years} Years`;
+    const monthText = months === 1 ? '1 Month' : `${months} Months`;
+    const label = `${yearText} ${monthText} Experience`;
+
+    const startDateStr = emp.joiningDate || (emp as any).joining_date || emp.createdAt || (emp as any).created_at;
+    if (startDateStr) {
+      const d = new Date(startDateStr);
+      if (!isNaN(d.getTime())) {
+        return `${label} • Since: ${d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`;
+      }
+    }
+    return `${label} (Dynamic sysdate count)`;
+  }
+
   get filteredEmployees(): Employee[] {
     if (!this.searchTerm.trim()) return this.employees;
     const term = this.searchTerm.trim().toLowerCase();
@@ -575,7 +666,8 @@ export class EmployeesComponent implements OnInit, AfterViewInit, OnDestroy {
       (e.username || '').toLowerCase().includes(term) ||
       (e.role || '').toLowerCase().includes(term) ||
       (e.address || '').toLowerCase().includes(term) ||
-      (e.experience || '').toLowerCase().includes(term)
+      (e.experience || '').toLowerCase().includes(term) ||
+      this.getCalculatedExperience(e).toLowerCase().includes(term)
     );
   }
 
@@ -598,7 +690,11 @@ export class EmployeesComponent implements OnInit, AfterViewInit, OnDestroy {
     }
     this.isEditMode = true;
     this.employeeToEdit = emp;
-    this.employeeForm = { ...emp };
+    const initialJoiningDate = emp.joiningDate || (emp as any).joining_date || (emp.createdAt ? new Date(emp.createdAt).toISOString().substring(0, 10) : '');
+    this.employeeForm = { 
+      ...emp,
+      joiningDate: initialJoiningDate
+    };
     this.modalShowPassword = false;
     this.isModalOpen = true;
   }
@@ -718,13 +814,15 @@ export class EmployeesComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   getEmptyEmployee(): Partial<Employee> {
+    const today = new Date().toISOString().substring(0, 10);
     return {
       name: '',
       designation: 'Business Development Executive',
       phoneNo: '',
       emailId: '',
       address: '',
-      experience: '',
+      joiningDate: today,
+      experience: '0',
       username: '',
       password: '',
       role: 'employee',

@@ -1458,7 +1458,11 @@ export class ProjectMasterComponent implements OnInit, OnDestroy, AfterViewInit 
       ebProcess: false,
       documents: false,
       warranty: false,
-      handedOver: false
+      handedOver: false,
+      accountNo: '',
+      bankName: '',
+      aadharNo: '',
+      panNo: ''
     };
   }
 

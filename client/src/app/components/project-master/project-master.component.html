@@ -646,6 +646,34 @@
                   </div>
                 </div>
               </div>
+
+              <!-- KYC Details Section -->
+              <div class="col-12 mt-3">
+                <div class="card bg-white border p-3 rounded-3 shadow-xs">
+                  <h6 class="fw-bold text-dark mb-3 d-flex align-items-center gap-2">
+                    <i class="bi bi-person-vcard text-primary"></i>
+                    <span>KYC Details</span>
+                  </h6>
+                  <div class="row g-3">
+                    <div class="col-md-3">
+                      <label class="form-label small fw-bold text-dark">Account No.</label>
+                      <input type="text" class="form-control font-mono shadow-none" [(ngModel)]="projectForm.accountNo" name="accountNo" placeholder="Enter Account Number">
+                    </div>
+                    <div class="col-md-3">
+                      <label class="form-label small fw-bold text-dark">Bank Name</label>
+                      <input type="text" class="form-control shadow-none" [(ngModel)]="projectForm.bankName" name="bankName" placeholder="Enter Bank Name">
+                    </div>
+                    <div class="col-md-3">
+                      <label class="form-label small fw-bold text-dark">Aadhar No.</label>
+                      <input type="text" class="form-control font-mono shadow-none" [(ngModel)]="projectForm.aadharNo" name="aadharNo" placeholder="Enter Aadhar Number">
+                    </div>
+                    <div class="col-md-3">
+                      <label class="form-label small fw-bold text-dark">PAN No.</label>
+                      <input type="text" class="form-control font-mono text-uppercase shadow-none" [(ngModel)]="projectForm.panNo" name="panNo" placeholder="Enter PAN Number">
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
 
             <!-- TAB 4: Milestones & Progress -->
@@ -1863,6 +1891,32 @@
                 <div class="badge px-2 py-0.5 fs-8 fw-semibold mt-1" [ngClass]="clientCurrentDue > 0 ? 'bg-danger-subtle text-danger border border-danger-subtle' : 'bg-success-subtle text-success border border-success-subtle'">
                   {{ clientCurrentDue > 0 ? 'Pending Collection' : 'Fully Settled' }}
                 </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Client KYC Details Bar -->
+          <div class="card border-0 shadow-sm rounded-4 mb-4 bg-white p-3 border">
+            <div class="d-flex align-items-center gap-2 mb-2 pb-2 border-bottom">
+              <i class="bi bi-person-vcard text-primary"></i>
+              <span class="fw-bold text-dark small text-uppercase" style="letter-spacing: 0.04em;">KYC Details</span>
+            </div>
+            <div class="row g-3 text-center">
+              <div class="col-md-3 border-end">
+                <span class="text-muted text-uppercase fw-semibold" style="font-size: 0.72rem; letter-spacing: 0.05em;">Account No.</span>
+                <div class="fw-bold text-dark font-mono mt-1">{{ activePaymentProject.accountNo || '—' }}</div>
+              </div>
+              <div class="col-md-3 border-end">
+                <span class="text-muted text-uppercase fw-semibold" style="font-size: 0.72rem; letter-spacing: 0.05em;">Bank Name</span>
+                <div class="fw-bold text-dark mt-1">{{ activePaymentProject.bankName || '—' }}</div>
+              </div>
+              <div class="col-md-3 border-end">
+                <span class="text-muted text-uppercase fw-semibold" style="font-size: 0.72rem; letter-spacing: 0.05em;">Aadhar No.</span>
+                <div class="fw-bold text-dark font-mono mt-1">{{ activePaymentProject.aadharNo || '—' }}</div>
+              </div>
+              <div class="col-md-3">
+                <span class="text-muted text-uppercase fw-semibold" style="font-size: 0.72rem; letter-spacing: 0.05em;">PAN No.</span>
+                <div class="fw-bold text-dark font-mono text-uppercase mt-1">{{ activePaymentProject.panNo || '—' }}</div>
               </div>
             </div>
           </div>
