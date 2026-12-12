@@ -865,6 +865,8 @@ export class ExpenseLedgerComponent implements OnInit, AfterViewInit, OnDestroy 
     return clean === 'PO' || clean === 'WO' || clean.includes('GATEPASS') || clean.includes('WAREHOUSE');
   }
 
+  pendingQuerySiteId: string | null = null;
+
   ngOnInit(): void {
     this.route.queryParams.subscribe(params => {
       if (params['tab'] === 'purchase-dashboard' || this.router.url.includes('purchase-dashboard')) {
@@ -875,6 +877,13 @@ export class ExpenseLedgerComponent implements OnInit, AfterViewInit, OnDestroy 
         }
       } else {
         this.activeMainTab = 'expenses';
+        if (params['siteId']) {
+          this.pendingQuerySiteId = params['siteId'];
+          if (this.projects.length > 0 || String(params['siteId']).toUpperCase() === 'WAREHOUSE') {
+            this.openClientExpenseModal(params['siteId']);
+            this.pendingQuerySiteId = null;
+          }
+        }
       }
     });
 
@@ -975,6 +984,11 @@ export class ExpenseLedgerComponent implements OnInit, AfterViewInit, OnDestroy 
         this.warehouseEntity = { ...this.warehouseEntity, ...dbWh };
       }
       this.initDefaultPurchaseProject();
+      if (this.pendingQuerySiteId) {
+        const sid = this.pendingQuerySiteId;
+        this.pendingQuerySiteId = null;
+        this.openClientExpenseModal(sid);
+      }
       this.loading = false;
       this.updateTableWidth();
     } else {
@@ -990,6 +1004,11 @@ export class ExpenseLedgerComponent implements OnInit, AfterViewInit, OnDestroy 
           const dbWh = (res.data || []).find(p => (p.siteId || '').toUpperCase() === 'WAREHOUSE');
           if (dbWh) {
             this.warehouseEntity = { ...this.warehouseEntity, ...dbWh };
+          }
+          if (this.pendingQuerySiteId) {
+            const sid = this.pendingQuerySiteId;
+            this.pendingQuerySiteId = null;
+            this.openClientExpenseModal(sid);
           }
           this.initDefaultPurchaseProject();
           this.updateTableWidth();

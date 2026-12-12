@@ -1,7 +1,7 @@
 import { Component, OnInit, inject, ChangeDetectorRef, ViewChild, ElementRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterModule } from '@angular/router';
+import { RouterModule, Router } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { InventoryService, CartItem, CartSummary, INVENTORY_MATERIALS } from '../../../services/inventory.service';
 import { OfficeService } from '../../../services/office.service';
@@ -19,6 +19,7 @@ export interface CartRowItem {
   specification?: string;
   quantity: number;
   unit: string;
+  rate?: number;
   clientLocation?: string;
   totalAmount?: number;
 }
@@ -32,6 +33,7 @@ export interface CartRowItem {
 })
 export class CartComponent implements OnInit {
   private http = inject(HttpClient);
+  private router = inject(Router);
   private inventoryService = inject(InventoryService);
   private officeService = inject(OfficeService);
   private projectService = inject(ProjectService);
@@ -74,92 +76,39 @@ export class CartComponent implements OnInit {
   itemToDelete: CartItem | null = null;
   isDeleteModalOpen = false;
 
-  // Dispatched Popup Modal State (Auto register PO & Move to Inward)
-  isDispatchModalOpen = false;
-  dispatchItemRef: CartItem | null = null;
-  dispatchForm = {
-    date: new Date().toISOString().substring(0, 10),
-    invoiceNo: '',
-    poWoNo: ''
-  };
-  submittingDispatch = false;
+  // Map directly to Client Expenses or Warehouse Expenses PO/WO page for manual entry
+  navigateToExpensesPoWo(clientLocation?: string): void {
+    const loc = (clientLocation || '').trim();
+    const isWarehouse = !loc || loc.toLowerCase().includes('warehouse') || loc.toLowerCase().includes('swh') || loc.toLowerCase().includes('general');
 
-  openDispatchModal(item: CartItem): void {
-    this.dispatchItemRef = item;
-    this.dispatchForm = {
-      date: new Date().toISOString().substring(0, 10),
-      invoiceNo: item.invoiceNo || '',
-      poWoNo: item.poWoNo || ''
-    };
-
-    const siteRef = item.clientLocation || 'SWH';
-    const targetSiteId = siteRef.includes(':') ? siteRef.split(':')[0].trim() : siteRef;
-    this.http.get<{ nextNumber: string }>(`http://localhost:2000/api/ledgers/po-wo/next-number?type=PO&siteId=${targetSiteId}`).subscribe({
-      next: (res) => {
-        if (res && res.nextNumber && !this.dispatchForm.poWoNo) {
-          this.dispatchForm.poWoNo = res.nextNumber;
-          this.cdr.markForCheck();
-        }
-      },
-      error: () => {
-        if (!this.dispatchForm.poWoNo) {
-          this.dispatchForm.poWoNo = `PO-${Date.now().toString().slice(-6)}`;
-          this.cdr.markForCheck();
-        }
-      }
-    });
-
-    this.isDispatchModalOpen = true;
-    this.cdr.markForCheck();
-  }
-
-  closeDispatchModal(): void {
-    this.isDispatchModalOpen = false;
-    this.dispatchItemRef = null;
-    this.submittingDispatch = false;
-    this.cdr.markForCheck();
-  }
-
-  confirmDispatch(): void {
-    if (!this.dispatchItemRef?.id) return;
-    if (!this.dispatchForm.invoiceNo?.trim()) {
-      this.showToast('Invoice No. is required.', 'danger');
-      return;
+    if (this.isModalOpen) {
+      this.closeModal();
     }
-    if (!this.dispatchForm.poWoNo?.trim()) {
-      this.showToast('PO/WO No. is required.', 'danger');
+
+    if (isWarehouse) {
+      this.router.navigate(['/warehouse-expenses']);
       return;
     }
 
-    this.submittingDispatch = true;
-    this.inventoryService.dispatchCartItem(this.dispatchItemRef.id, {
-      date: this.dispatchForm.date,
-      invoiceNo: this.dispatchForm.invoiceNo.trim(),
-      poWoNo: this.dispatchForm.poWoNo.trim()
-    }).subscribe({
-      next: (res) => {
-        this.submittingDispatch = false;
-        this.showToast(res.message || 'Material marked as Dispatched and moved to Inward!', 'success');
-        this.closeDispatchModal();
-        if (this.isModalOpen) {
-          this.closeModal();
-        }
-        this.loadCart();
-      },
-      error: (err) => {
-        this.submittingDispatch = false;
-        this.showToast(err.error?.message || 'Failed to dispatch material.', 'danger');
-        this.cdr.markForCheck();
+    const proj = this.getSelectedProject(loc);
+    let siteId = proj?.siteId || '';
+    if (!siteId) {
+      const spMatch = loc.match(/SP[-_\s]*(\d+)/i);
+      if (spMatch) {
+        siteId = `SP${spMatch[1]}`;
+      } else if (loc.includes(':')) {
+        siteId = loc.split(':')[0].trim();
       }
-    });
+    }
+
+    if (siteId) {
+      this.router.navigate(['/expense-ledger'], { queryParams: { siteId } });
+    } else {
+      this.router.navigate(['/expense-ledger']);
+    }
   }
 
   onRowStatusChange(item: CartItem, newStatus: string): void {
-    if (newStatus === 'Dispatched') {
-      this.openDispatchModal(item);
-      return;
-    }
-
     this.inventoryService.updateCartItem(item.id!, { ...item, procurementStatus: newStatus }).subscribe({
       next: (res) => {
         if (res.success) {
@@ -423,23 +372,45 @@ export class CartComponent implements OnInit {
     item.categoryType = types[0] || 'Standard';
     const specs = this.getAvailableSpecs(grp, item.categoryType, item.clientLocation);
     item.specification = specs[0] || '';
-    this.updateCartRowFromSpec(item);
+    this.updateCartRowFromSpec(item, true);
   }
 
   onCategoryTypeChange(item: any): void {
     const specs = this.getAvailableSpecs(item.materialGroup, item.categoryType, item.clientLocation);
     item.specification = specs[0] || '';
-    this.updateCartRowFromSpec(item);
+    this.updateCartRowFromSpec(item, true);
   }
 
   onSpecificationChange(item: any): void {
-    this.updateCartRowFromSpec(item);
+    this.updateCartRowFromSpec(item, true);
   }
 
-  updateCartRowFromSpec(item: any): void {
+  recalculateCartRowAmount(item: any): void {
+    const q = Number(item.quantity) || 0;
+    const r = Number(item.rate) || 0;
+    if (r > 0) {
+      item.totalAmount = parseFloat((q * r).toFixed(2));
+    } else if (q === 0) {
+      item.totalAmount = 0;
+    }
+    this.cdr.markForCheck();
+  }
+
+  onCartRowTotalManualChange(item: any): void {
+    const q = Number(item.quantity) || 0;
+    const tot = Number(item.totalAmount) || 0;
+    if (q > 0 && tot >= 0) {
+      item.rate = parseFloat((tot / q).toFixed(2));
+    }
+    this.cdr.markForCheck();
+  }
+
+  updateCartRowFromSpec(item: any, refreshRate: boolean = false): void {
     const grp = (item.materialGroup || '').trim();
     const cat = (item.categoryType || '').trim();
     const spec = (item.specification || '').trim();
+
+    let resolvedRate = 0;
 
     const proj = this.getSelectedProject(item.clientLocation);
     if (proj && proj.bomItems) {
@@ -450,23 +421,36 @@ export class CartComponent implements OnInit {
       );
       if (match) {
         if (match.uom) item.unit = match.uom;
-        if (match.rate && (!item.totalAmount || item.totalAmount === 0)) {
-          const q = Number(item.quantity) || 1;
-          item.totalAmount = Math.round(q * Number(match.rate) * 100) / 100;
-        }
+        const bomRate = Number(match.unitRate || match.rate) || 0;
+        if (bomRate > 0) resolvedRate = bomRate;
       }
     }
 
-    if (!item.unit || item.unit === 'Nos') {
-      const masterMatch = this.bomMaterialsMasterList.find(b => 
-        (b.groupName || '').toLowerCase().trim() === grp.toLowerCase() &&
-        (b.specification || '').toLowerCase().trim() === spec.toLowerCase()
-      );
-      if (masterMatch && masterMatch.defaultUom) {
-        item.unit = masterMatch.defaultUom;
-      } else if (grp.toLowerCase() === 'cables') {
-        item.unit = 'Meter';
+    const masterMatch = this.bomMaterialsMasterList.find(b => 
+      (b.groupName || '').toLowerCase().trim() === grp.toLowerCase() &&
+      (b.specification || '').toLowerCase().trim() === spec.toLowerCase()
+    );
+    if (masterMatch) {
+      if (!item.unit || item.unit === 'Nos' || refreshRate) {
+        if (masterMatch.defaultUom) item.unit = masterMatch.defaultUom;
       }
+      if (resolvedRate === 0 && Number(masterMatch.unitRate) > 0) {
+        resolvedRate = Number(masterMatch.unitRate);
+      }
+    } else if ((!item.unit || item.unit === 'Nos') && grp.toLowerCase().includes('cable')) {
+      item.unit = 'Meter';
+    }
+
+    if (refreshRate || !item.rate || Number(item.rate) === 0) {
+      if (resolvedRate > 0) {
+        item.rate = resolvedRate;
+      }
+    }
+
+    const q = Number(item.quantity) || 0;
+    const r = Number(item.rate) || 0;
+    if (r > 0) {
+      item.totalAmount = parseFloat((q * r).toFixed(2));
     }
 
     item.material = [grp, cat && cat !== 'Standard' ? cat : '', spec].filter(Boolean).join(' - ') || spec || grp || 'Material';
@@ -622,7 +606,7 @@ export class CartComponent implements OnInit {
       const spec = b.specification || '';
       const autoName = [grp, cat !== 'Standard' ? cat : '', spec].filter(Boolean).join(' - ') || spec || grp;
       const plannedQty = parseFloat(b.plannedQty) || 1;
-      const rate = parseFloat(b.rate) || 0;
+      const rate = parseFloat(b.unitRate || b.rate) || 0;
       return {
         material: autoName,
         materialGroup: grp,
@@ -630,6 +614,7 @@ export class CartComponent implements OnInit {
         specification: spec,
         quantity: plannedQty,
         unit: b.uom || (grp.toLowerCase() === 'cables' ? 'Meter' : 'Nos'),
+        rate: rate,
         totalAmount: rate > 0 ? Math.round(plannedQty * rate * 100) / 100 : (null as any),
         clientLocation: this.cartHeader.clientLocation
       };
@@ -660,6 +645,7 @@ export class CartComponent implements OnInit {
         specification: spec,
         quantity: 1,
         unit: b.defaultUom || (grp.toLowerCase() === 'cables' ? 'Meter' : 'Nos'),
+        rate: rate,
         totalAmount: rate > 0 ? rate : (null as any),
         clientLocation: this.cartHeader.clientLocation
       };
@@ -702,9 +688,10 @@ export class CartComponent implements OnInit {
       specification: spec,
       quantity: 1,
       unit: grp.toLowerCase() === 'cables' ? 'Meter' : 'Nos',
+      rate: 0,
       totalAmount: null as any
     };
-    this.updateCartRowFromSpec(initialRow);
+    this.updateCartRowFromSpec(initialRow, true);
     this.cartRows = [initialRow];
     this.loadVendorsFromOffice();
     this.isModalOpen = true;
@@ -726,10 +713,11 @@ export class CartComponent implements OnInit {
       specification: spec,
       quantity: 1,
       unit: grp.toLowerCase() === 'cables' ? 'Meter' : 'Nos',
+      rate: 0,
       totalAmount: null as any,
       clientLocation: this.cartHeader.clientLocation
     };
-    this.updateCartRowFromSpec(row);
+    this.updateCartRowFromSpec(row, true);
     this.cartRows.push(row);
   }
 
@@ -805,6 +793,11 @@ export class CartComponent implements OnInit {
     this.cartForm.materialGroup = grp;
     this.cartForm.categoryType = cat || 'Standard';
     this.cartForm.specification = spec;
+    const qtyVal = Number(item.quantity) || 1;
+    const amtVal = Number(item.totalAmount) || 0;
+    this.cartForm.rate = (item.rate && Number(item.rate) > 0)
+      ? Number(item.rate)
+      : (qtyVal > 0 && amtVal > 0 ? parseFloat((amtVal / qtyVal).toFixed(2)) : 0);
 
     // Standardize status matching the updated status options
     const curStatus = (item.procurementStatus || '').toLowerCase().trim();
@@ -841,13 +834,6 @@ export class CartComponent implements OnInit {
       this.updateCartRowFromSpec(this.cartForm);
       if (!this.cartForm.specification?.trim() && !this.cartForm.material?.trim()) {
         this.showToast('Material specification is required.', 'danger');
-        return;
-      }
-
-      if (this.cartForm.procurementStatus === 'Dispatched') {
-        const itemToDispatch = { ...this.cartForm } as CartItem;
-        this.closeModal();
-        this.openDispatchModal(itemToDispatch);
         return;
       }
 

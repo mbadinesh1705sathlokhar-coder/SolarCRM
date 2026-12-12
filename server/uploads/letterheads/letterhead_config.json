@@ -499,6 +499,136 @@
         "18\tDefect Liability Period (DLP):\n•\tThe Defect Liability Period (DLP) shall remain valid for 24 (Twenty-Four) months from the date of successful commissioning, completion, or handing over of the materials, equipment, works, or services, or 30 (Thirty) months from the date of supply, whichever occurs earlier. During the DLP, the Supplier shall, at its own cost, promptly rectify or replace any defects, deficiencies, or failures arising from defective materials, workmanship, or nonconformance with the Purchase Order requirements.\n19\tIndemnity:\n•\tThe Supplier shall indemnify, defend and hold harmless Sathlokhar Synergys E&C Global Limited, its Directors, Employees, Representatives and Clients from and against all losses, damages, liabilities, claims, demands, penalties, fines, costs, expenses, legal fees, compensation, proceedings or actions arising out of or in connection with: a) breach of this Purchase Order; b) supply of defective or non conforming materials; c) negligence or misconduct of the Supplier or its employees; d) injury, illness or death of any person; e) damage to any property; f) infringement of any intellectual property rights; g) violation of any statutory provisions including GST, Labour Laws, ESI, PF, Environmental Laws and other applicable laws.\n20\tGoverning Law: \n•\tThis Purchase Order shall be governed and interpreted in accordance with the laws of the Republic of India.\n21\t Confidentiality: \n•\tAll drawings, specifications, BOQs, calculations, commercial information, client information, pricing, technical documents and correspondence supplied by the Purchaser shall remain confidential and remain the exclusive property of the Purchaser and shall not be copied, reproduced, transferred or used for any other project. Supplier shall neither disclose nor reproduce such information without prior written approval.\n22\tWarranty: \n•\tSupplier warrants that all materials supplied shall be brand new, unused, free from defects, merchantable quality, fit for intended purpose, conform to approved specifications and free from latent defects. Warranty obligations shall survive inspection, acceptance and payment.\n23\tAssignment: \n•\tSupplier shall not assign, transfer or novate this Purchase Order or any part thereof without prior written approval of the Purchaser.\n24\tSubcontracting: \n•\tSupplier shall not subcontract any portion of the Purchase Order without prior written approval of the Purchaser.\n25\tChanges: \n•\tSupplier shall not change manufacturer, make, model, raw material, country of origin, specifications or manufacturing process without prior written approval of the Purchaser.\n26\tCounterfeit Material: \n•\tSupplier guarantees that no counterfeit, refurbished, duplicate, recycled or unauthorized material shall be supplied under this Purchase Order.\n27\tSupplier Terms Excluded:\n•\tAny terms and conditions printed on Supplier's quotation, invoice, delivery challan, e mail, website or other documents shall not apply unless specifically accepted in writing by the Purchaser. In the event of conflict, this Purchase Order shall prevail.\n28\tSafety: \n•\tSupplier shall comply with all applicable safety regulations while manufacturing, packing, loading, transporting and unloading materials. Supplier shall be solely responsible for accidents, injuries, fatalities, property damage, environmental damage and statutory violations occurring due to its negligence or acts of its employees, contractors or transporters.\n29\t Audit Rights: \n•\tThe Purchaser or its authorized representative shall have the right to inspect and audit the Supplier's manufacturing facilities, quality records, calibration certificates, test reports, traceability documents and statutory compliance records at any reasonable time."
       ],
       "expenseId": 21900
+    },
+    "SOLAR/SP425/WO-002": {
+      "documentTitle": "WORK ORDER",
+      "poWoNo": "SOLAR/SP425/WO-002",
+      "orderDate": "12.12.2026",
+      "vendorContactName": "Renuka",
+      "vendorContactPhone": "7401455",
+      "vendorTitleLine": "M/s. DEEKAY ELECTRICALS,",
+      "vendorAddress": "Chennai,\nTamil Nadu",
+      "vendorGstin": "",
+      "vendorPan": "",
+      "companyGstin": "33AACCL5566B1ZT",
+      "billingCompany": "M/s SATHLOKHAR SYNERGYS E&C GLOBAL LIMITED,",
+      "billingAddress": "Plot No.5171, F2, Sathlokhar, 9th Street, Ram Nagar North Extension, Madipakkam, Chennai, Tamil Nadu, 600091.\nGSTIN :- 33AACCL5566B1ZT",
+      "deliveryTitleLine": "SP425 : 3KW, Dhanasekar, Anagaputhur",
+      "deliveryAddress": "222920, Anagaputhur, Tamil Nadu.",
+      "siteContactName": "Dinesh Kumar",
+      "siteContactPhone": "+91 7401415749",
+      "items": [
+        {
+          "sNo": 1,
+          "materialGroup": "Panels",
+          "description": "Supply of Solar Photovoltaic Modules (ALMM Approved / BIS Certified),\nMono PERC / TOPCon Bifacial Half-Cut High Efficiency Solar PV Modules\nWith IP68 Junction Box, MC4 Compatible Connectors & Anodized Aluminium Frame",
+          "unit": "Nos",
+          "qty": 1,
+          "rate": 14500,
+          "gstPct": 5,
+          "amount": 14500
+        }
+      ],
+      "subTotal": 14500,
+      "cgst": 362.5,
+      "sgst": 362.5,
+      "cgst2_5": 362.5,
+      "sgst2_5": 362.5,
+      "cgst9": 0,
+      "sgst9": 0,
+      "roundOff": 0,
+      "grandTotal": 15225,
+      "amountInWords": "Rupees Fifteen Thousand Two Hundred Twenty Five Only",
+      "termsTable": [
+        {
+          "label": "Scope of Work",
+          "value": "As per Site Plan & MNRE / TANGEDCO Standards"
+        },
+        {
+          "label": "Completion schedule",
+          "value": "Immediate / As per Site Schedule"
+        },
+        {
+          "label": "GST",
+          "value": "Included"
+        },
+        {
+          "label": "Tools & Tackles",
+          "value": "Contractor Scope"
+        },
+        {
+          "label": "Transportation & Shifting",
+          "value": "Included"
+        },
+        {
+          "label": "Payment terms",
+          "value": "After Completion & Site Engineer Certification"
+        }
+      ],
+      "detailedTerms": [
+        {
+          "sNo": "1",
+          "title": "SCOPE OF WORK:",
+          "content": "• The Contractor shall execute the Solar PV installation, structure erection, electrical cabling, earthing, and commissioning works strictly as per the approved drawings and instructions of our Site Engineer."
+        },
+        {
+          "sNo": "2",
+          "title": "SAFETY & WORKMANSHIP:",
+          "content": "• The Contractor must ensure that all workmen wear required Personal Protective Equipment (PPE) including safety helmets, safety shoes, and safety harnesses during rooftop work. Workmanship shall conform to highest industry standards."
+        },
+        {
+          "sNo": "3",
+          "title": "COMPLETION SCHEDULE & DELAYS:",
+          "content": "• Work must be completed strictly as per the agreed project schedule. In case of unexcused delays attributable to the Contractor, liquidated damages shall be applicable as per company policy."
+        },
+        {
+          "sNo": "4",
+          "title": "TOOLS, TACKLES & MACHINERY:",
+          "content": "• All tools, tackles, testing instruments, scaffolding, and safety gear required for work execution shall be arranged by the Contractor at their own cost."
+        },
+        {
+          "sNo": "5",
+          "title": "DEFECT LIABILITY:",
+          "content": "• Any installation defects, loose terminations, or water leakage caused during structure mounting shall be rectified by the Contractor free of cost within the defect liability period."
+        },
+        {
+          "sNo": "6",
+          "title": "BILLING & PAYMENT:",
+          "content": "• Bills must be submitted along with the Work Completion Certificate signed by the Site Engineer and Project Manager. Statutory TDS deductions as applicable under the Income Tax Act shall be made."
+        },
+        {
+          "sNo": "7",
+          "title": "Safety, Dress Code, Personal Protective Equipment (PPE) & Safety Compliance:",
+          "content": "• The vehicle shall be free from any oil leakage or spillage.\n• The vehicle shall be equipped with a functional reverse horn, indicators, and all other mandatory safety features in proper working condition.\n• The maximum speed limit within the project/site premises shall not exceed 10 km/h.\n• The driver, helper/assistant, and unloading personnel shall be permitted to enter the site premises only if they are wearing the prescribed Personal Protective Equipment (PPE) and comply with the required site dress code.\n• All personnel deployed by the Vendor/Contractor shall wear the mandatory Personal Protective Equipment (PPE), including but not limited to safety helmets, high visibility (HV) jackets, safety shoes, and any other PPE required for the work.\n• If the Vendor/Contractor fails to provide the required PPE to its personnel, the Purchaser reserves the right to provide the necessary PPE, and the cost thereof shall be recovered from the Vendor/Contractor's bills or any amounts payable under this Work Order.\n• The Vendor/Contractor shall execute all activities strictly in accordance with the approved methodology and shall comply with all instructions issued by the Purchaser's Site In-Charge or any authorized representative. Failure to comply may result in suspension of the work until the required safety and procedural requirements are met."
+        },
+        {
+          "sNo": "8",
+          "title": "Performance, Conduct & Work Completion Reporting:",
+          "content": "• If any misconduct, negligence, indiscipline, safety violation, poor workmanship, or any other discrepancy attributable to the labour, supervisor, or site in charge deployed by the Vendor/Contractor adversely affects the Project or the interests of M/s Sathlokhar Synergys E&C Global Limited, the Purchaser reserves the right to cancel or terminate this Work Order, in whole or in part, at any time without prior notice or liability.\n• The Vendor/Contractor shall submit a Work Completion Report for each stage of the work to the Site In Charge for verification and approval before proceeding to the next stage of execution."
+        },
+        {
+          "sNo": "9",
+          "title": "Labour Eligibility, Insurance & Statutory Compliance:",
+          "content": "• All labour deployed by the Vendor/Contractor for the erection work shall be medically fit, physically capable, and covered under valid insurance. The Vendor/Contractor shall submit all relevant supporting documents, including fitness and insurance records, to the Purchaser before commencement of the work.\n• Any addition, reduction, or replacement of labour at the project site shall be promptly communicated to the Site In Charge, and the Vendor/Contractor shall maintain an updated record of the workforce deployed at all times.\n• The Vendor/Contractor shall be solely responsible for the safety, welfare, and conduct of all labour engaged for the execution of the work and shall ensure compliance with all applicable safety regulations and statutory requirements.\n• The Vendor/Contractor shall ensure that all eligible labour deployed under this Work Order are covered under valid Employees' State Insurance (ESI), Employees' Provident Fund (EPF), Workmen Compensation Insurance/Contractor's All Risk (CAR) Policy, and Group Personal Accident (GPA) Insurance, as applicable, in accordance with the prevailing statutory requirements. The Vendor/Contractor shall be solely responsible for obtaining, maintaining, and submitting valid documentary evidence of such coverage to the Purchaser before commencement of the work and whenever requested during the execution of the Work Order.\n• All matters relating to labour management, including local labour issues, disputes, statutory compliance, and liaison with local authorities, shall be the sole responsibility of the Vendor/Contractor. The Purchaser shall not be held liable for any claims, disputes, or consequences arising therefrom."
+        },
+        {
+          "sNo": "10",
+          "title": "Site Facilities and Labour Welfare:",
+          "content": "• The Purchaser shall provide accommodation, power, and water for the Vendor/Contractor's labour.\n• The Vendor/Contractor shall be solely responsible for arranging food and all related catering expenses for its personnel."
+        },
+        {
+          "sNo": "11",
+          "title": "Quality:",
+          "content": "• Quality shall be the foremost criterion for acceptance of the materials. Any defective, damaged, or rejected material shall be replaced or rectified by the Vendor/Contractor at no additional cost within 24 hours of notification.\n• The Work/material description, including make, grade, size, diameter, specification, and quantity, shall be clearly mentioned on the Tax Invoice and Delivery Challan.\n• All materials supplied/workmanship shall be subject to inspection, verification, and testing by the Purchaser. Acceptance shall be deemed only after successful verification and approval.\n• All materials shall conform to the specified dimensional tolerances and chemical composition requirements as prescribed in the latest applicable Indian Standards (IS) Codes and relevant specifications.\n• In the event of rejection for any reason whatsoever, the Vendor/Contractor shall immediately replace the rejected materials at its own cost without causing any delay or disruption to the Purchaser's project activities."
+        }
+      ],
+      "forCompanySignText": "For SATHLOKHAR SYNERGYS E&C GLOBAL LTD,",
+      "supplierSignName": "M/s. DEEKAY ELECTRICALS,",
+      "termsPages": [
+        "ANNEXURE - I : GENERAL TERMS & CONDITIONS OF WORK ORDER\n\n1. SCOPE OF WORK:\nThe Contractor shall execute the Solar PV installation, structure erection, electrical cabling, earthing, and commissioning works strictly as per the approved drawings and instructions of our Site Engineer.\n\n2. SAFETY & WORKMANSHIP:\nThe Contractor must ensure that all workmen wear required Personal Protective Equipment (PPE) including safety helmets, safety shoes, and safety harnesses during rooftop work. Workmanship shall be neat, plumb, and compliant with CEIG / TANGEDCO safety norms.\n\n3. TOOLS, TACKLES & CONSUMABLES:\nAll necessary tools, drilling machines, crimping tools, testing instruments, and manpower required for executing the work are in the Contractor's scope.\n\n4. SITE CLEARANCE & HANDOVER:\nUpon completion of installation, the Contractor shall clear all debris, test the system string voltages and earthing continuity, and hand over the site with joint measurement certification signed by the Project Engineer.",
+        "5. DEFECT LIABILITY:\nAny installation defects, loose terminations, or water leakage caused during structure mounting shall be rectified by the Contractor free of cost within the defect liability period.\n\n6. BILLING & PAYMENT:\nBills must be submitted along with the Work Completion Certificate signed by the Site Engineer and Project Manager. Statutory TDS deductions as applicable under the Income Tax Act shall be made.\n\n7. JURISDICTION:\nAll disputes arising out of this Work Order shall be subject to the exclusive jurisdiction of the Courts at Chennai, Tamil Nadu."
+      ],
+      "expenseId": 12759
     }
   }
 }

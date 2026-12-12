@@ -47,6 +47,11 @@ export class PaymentLedgerComponent implements OnInit, AfterViewInit, OnDestroy 
     return cleaned ? `${cleaned} kW` : '3 kW';
   }
 
+  cleanClientSiteName(val: string | undefined | null): string {
+    if (!val) return '';
+    return String(val).replace(/(\d+(?:\.\d+)?)\s*(?:kw\s*)+/gi, '$1 kW').trim();
+  }
+
   formatClientName(val: string | undefined | null): string {
     if (!val) return '';
     const str = String(val).trim();
@@ -914,7 +919,7 @@ export class PaymentLedgerComponent implements OnInit, AfterViewInit, OnDestroy 
               mop: mop || 'Current',
               siteId: createdClient.siteId,
               clientName: createdClient.clientName,
-              clientSiteName: `${createdClient.siteId} : ${createdClient.siteCapacity || '3'}KW, ${createdClient.clientName}, ${createdClient.location || 'Chennai'}`,
+              clientSiteName: `${createdClient.siteId} : ${this.formatCapacity(createdClient.siteCapacity)}, ${createdClient.clientName}, ${createdClient.location || 'Chennai'}`,
               amount: initReceived,
               paymentMode: 'Bank Transfer / NEFT',
               remarks: 'Initial Advance / 1st Payment recorded at client registration'
@@ -1037,7 +1042,7 @@ export class PaymentLedgerComponent implements OnInit, AfterViewInit, OnDestroy 
       dateInput: this.getTodayDisplayDate(),
       siteId: this.selectedProjectRef.siteId,
       clientName: this.selectedProjectRef.clientName,
-      clientSiteName: `${this.selectedProjectRef.siteId} : ${this.selectedProjectRef.siteCapacity || '5'}KW, ${this.selectedProjectRef.clientName}, ${this.selectedProjectRef.location || 'Chennai'}`,
+      clientSiteName: `${this.selectedProjectRef.siteId} : ${this.formatCapacity(this.selectedProjectRef.siteCapacity)}, ${this.selectedProjectRef.clientName}, ${this.selectedProjectRef.location || 'Chennai'}`,
       paymentMode: 'Bank Transfer / NEFT',
       remarks: nextRemark,
       amount: null
@@ -1077,7 +1082,7 @@ export class PaymentLedgerComponent implements OnInit, AfterViewInit, OnDestroy 
       dateInput: displayDate,
       siteId: sid,
       clientName: cname,
-      clientSiteName: p.clientSiteName || `${sid} : ${cname}`,
+      clientSiteName: this.cleanClientSiteName(p.clientSiteName) || `${sid} : ${cname}`,
       paymentMode: p.paymentMode || 'Bank Transfer / NEFT',
       remarks: p.remarks || '',
       amount: p.amount
@@ -1158,7 +1163,7 @@ export class PaymentLedgerComponent implements OnInit, AfterViewInit, OnDestroy 
     const payload: Partial<ClientPayment> = {
       siteId: this.selectedProjectRef.siteId,
       clientName: this.selectedProjectRef.clientName,
-      clientSiteName: this.formData.clientSiteName || `${this.selectedProjectRef.siteId} : ${this.selectedProjectRef.clientName}`,
+      clientSiteName: this.cleanClientSiteName(this.formData.clientSiteName) || `${this.selectedProjectRef.siteId} : ${this.selectedProjectRef.clientName}`,
       paymentDate: isoDate,
       mop,
       amount: Number(this.formData.amount),

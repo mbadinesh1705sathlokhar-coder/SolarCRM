@@ -8,7 +8,7 @@ import { MasterListService } from '../../services/master-list.service';
 import { SitePlanService } from '../../services/site-plan.service';
 import { OfficeService, Employee } from '../../services/office.service';
 import { AuthService } from '../../services/auth.service';
-import { Project, ClientPayment, SiteExpense } from '../../models/project.model';
+import { Project, ClientPayment, SiteExpense, BomItem } from '../../models/project.model';
 import { SalesLead, LeadStatus, LeadHandler, OPPORTUNITY_STATUS_OPTIONS, OpportunityStatus } from '../../models/sales.model';
 import { InventoryService, GatePass, Indent, CartItem } from '../../services/inventory.service';
 import { CampaignService } from '../../services/campaign.service';
@@ -210,6 +210,7 @@ export class SalesComponent implements OnInit, AfterViewInit, OnDestroy {
     });
     this.loadLeads();
     this.loadMasterListOptions();
+    this.loadBomMaterialsMaster();
     this.loadCampaignSaleTypes();
     this.loadEngineers();
   }
@@ -1343,10 +1344,201 @@ export class SalesComponent implements OnInit, AfterViewInit, OnDestroy {
     this.openCreateAwardedSiteModal(lead, targetStatus);
   }
 
+  // --- AWARDED SITE MODAL BOM STATE & HELPERS ---
+  awardModalTab: 'details' | 'bom' = 'details';
+  awardBomItems: BomItem[] = [];
+  bomMaterialsMasterList: any[] = [];
+  bomGroupMap: { [key: string]: any[] } = {};
+  bomGroupKeys: string[] = [];
+  awardUomOptions: string[] = ['Nos', 'Meter', 'Set', 'Kg', 'Roll', 'Box', 'Litre', 'Pkt', 'Watts', 'Sq.ft'];
+
+  loadBomMaterialsMaster(): void {
+    this.masterListService.getBomMaterials().subscribe({
+      next: (res) => {
+        if (res.success && res.data) {
+          this.bomMaterialsMasterList = res.data;
+          this.bomGroupMap = res.grouped || {};
+          this.bomGroupKeys = Object.keys(this.bomGroupMap);
+          this.cdr.markForCheck();
+        }
+      },
+      error: () => {}
+    });
+  }
+
+  getAwardBomMaterialGroups(): string[] {
+    if (this.bomGroupKeys.length > 0) return this.bomGroupKeys;
+    return ['Panels', 'Inverters', 'Cables', 'Module Mounting Structures', 'Earthing Protection', 'DB Boxes', 'Consumables', 'Civil & Miscellaneous'];
+  }
+
+  getAwardBomCategoryTypes(groupName?: string): string[] {
+    const normGrp = (groupName || '').toLowerCase().trim();
+    if (!normGrp) return ['Standard'];
+    const matches = this.bomMaterialsMasterList.filter(b => (b.groupName || '').toLowerCase().trim() === normGrp);
+    if (matches.length > 0) {
+      const types = Array.from(new Set(matches.map(m => m.categoryType || 'Standard')));
+      return types.length > 0 ? types : ['Standard'];
+    }
+    if (normGrp === 'cables') return ['AC Cable', 'DC Cable'];
+    if (normGrp === 'panels') return ['Mono PERC', 'TOPCon', 'Polycrystalline'];
+    if (normGrp === 'inverters') return ['On Grid', 'Hybrid'];
+    return ['Standard'];
+  }
+
+  getAwardBomSpecs(groupName?: string, categoryType?: string): string[] {
+    const normGrp = (groupName || '').toLowerCase().trim();
+    const normType = (categoryType || '').toLowerCase().trim();
+    if (!normGrp) return [];
+    let matches = this.bomMaterialsMasterList.filter(b => (b.groupName || '').toLowerCase().trim() === normGrp);
+    if (normType && normType !== 'standard') {
+      const filtered = matches.filter(b => (b.categoryType || '').toLowerCase().trim() === normType);
+      if (filtered.length > 0) matches = filtered;
+    }
+    return Array.from(new Set(matches.map(m => m.specification).filter(Boolean)));
+  }
+
+  getDefaultGstForGroup(groupName?: string): number {
+    const g = (groupName || '').toLowerCase();
+    if (g.includes('panel') || g.includes('inverter') || g.includes('module')) return 5;
+    return 18;
+  }
+
+  addAwardBomRow(): void {
+    const groups = this.getAwardBomMaterialGroups();
+    const grp = groups[0] || 'Panels';
+    const types = this.getAwardBomCategoryTypes(grp);
+    const cat = types[0] || 'Standard';
+    const specs = this.getAwardBomSpecs(grp, cat);
+    const spec = specs[0] || '';
+    const item: BomItem = {
+      materialGroup: grp,
+      categoryType: cat,
+      specification: spec,
+      uom: grp.toLowerCase().includes('cable') ? 'Meter' : 'Nos',
+      plannedQty: 1,
+      unitRate: 0,
+      estimatedTotalCost: 0,
+      gstPercent: this.getDefaultGstForGroup(grp),
+      gstAmount: 0,
+      estAmount: 0,
+      allocatedExpenseAmount: 0
+    };
+    this.applyMasterDefaultsToAwardBomItem(item);
+    this.awardBomItems.push(item);
+    this.cdr.markForCheck();
+  }
+
+  addAwardBomGroup(groupName: string): void {
+    if (!groupName) return;
+    const normGrp = groupName.toLowerCase().trim();
+    const masterItems = this.bomMaterialsMasterList.filter(b => (b.groupName || '').toLowerCase().trim() === normGrp);
+    if (masterItems.length === 0) {
+      this.showToast(`No items configured for ${groupName} in AddList.`, 'info');
+      return;
+    }
+    masterItems.forEach(m => {
+      const rate = Number(m.unitRate) || 0;
+      const gstPct = m.gstPercent !== undefined && m.gstPercent !== null ? Number(m.gstPercent) : this.getDefaultGstForGroup(m.groupName);
+      const item: BomItem = {
+        materialGroup: m.groupName,
+        categoryType: m.categoryType || 'Standard',
+        specification: m.specification || '',
+        uom: m.defaultUom || (normGrp.includes('cable') ? 'Meter' : 'Nos'),
+        plannedQty: 1,
+        unitRate: rate,
+        estimatedTotalCost: 0,
+        gstPercent: gstPct,
+        gstAmount: 0,
+        estAmount: 0,
+        allocatedExpenseAmount: 0
+      };
+      this.recalculateAwardBomItem(item);
+      this.awardBomItems.push(item);
+    });
+    this.showToast(`Added ${masterItems.length} item(s) from ${groupName}.`, 'success');
+    this.cdr.markForCheck();
+  }
+
+  removeAwardBomRow(index: number): void {
+    this.awardBomItems.splice(index, 1);
+    this.cdr.markForCheck();
+  }
+
+  clearAwardBomItems(): void {
+    this.awardBomItems = [];
+    this.cdr.markForCheck();
+  }
+
+  onAwardBomGroupChange(item: BomItem): void {
+    const types = this.getAwardBomCategoryTypes(item.materialGroup);
+    item.categoryType = types[0] || 'Standard';
+    const specs = this.getAwardBomSpecs(item.materialGroup, item.categoryType);
+    item.specification = specs[0] || '';
+    item.gstPercent = this.getDefaultGstForGroup(item.materialGroup);
+    this.applyMasterDefaultsToAwardBomItem(item);
+  }
+
+  onAwardBomCategoryChange(item: BomItem): void {
+    const specs = this.getAwardBomSpecs(item.materialGroup, item.categoryType);
+    item.specification = specs[0] || '';
+    this.applyMasterDefaultsToAwardBomItem(item);
+  }
+
+  onAwardBomSpecChange(item: BomItem): void {
+    this.applyMasterDefaultsToAwardBomItem(item);
+  }
+
+  applyMasterDefaultsToAwardBomItem(item: BomItem): void {
+    const grp = (item.materialGroup || '').toLowerCase().trim();
+    const spec = (item.specification || '').toLowerCase().trim();
+    const match = this.bomMaterialsMasterList.find(b =>
+      (b.groupName || '').toLowerCase().trim() === grp &&
+      (b.specification || '').toLowerCase().trim() === spec
+    );
+    if (match) {
+      if (match.defaultUom) item.uom = match.defaultUom;
+      if (match.unitRate !== undefined && match.unitRate !== null && Number(match.unitRate) > 0) {
+        item.unitRate = Number(match.unitRate);
+      }
+      if (match.gstPercent !== undefined && match.gstPercent !== null) {
+        item.gstPercent = Number(match.gstPercent);
+      }
+    } else if (grp.includes('cable')) {
+      item.uom = 'Meter';
+    }
+    this.recalculateAwardBomItem(item);
+  }
+
+  recalculateAwardBomItem(item: BomItem): void {
+    const qty = Number(item.plannedQty) || 0;
+    const rate = Number(item.unitRate) || 0;
+    const base = parseFloat((qty * rate).toFixed(2));
+    const gstPct = item.gstPercent !== undefined && item.gstPercent !== null ? Number(item.gstPercent) : this.getDefaultGstForGroup(item.materialGroup);
+    const gstAmt = parseFloat((base * (gstPct / 100)).toFixed(2));
+    item.estimatedTotalCost = base;
+    item.gstPercent = gstPct;
+    item.gstAmount = gstAmt;
+    item.estAmount = parseFloat((base + gstAmt).toFixed(2));
+  }
+
+  get awardBomBaseTotal(): number {
+    return this.awardBomItems.reduce((sum, i) => sum + (Number(i.estimatedTotalCost) || 0), 0);
+  }
+
+  get awardBomGstTotal(): number {
+    return this.awardBomItems.reduce((sum, i) => sum + (Number(i.gstAmount) || 0), 0);
+  }
+
+  get awardBomGrandTotal(): number {
+    return this.awardBomItems.reduce((sum, i) => sum + (Number(i.estAmount) || 0), 0);
+  }
+
   openCreateAwardedSiteModal(lead: SalesLead, status: string): void {
     this.pendingAwardLead = lead;
     this.targetAwardStatus = status;
     this.awardProjectForm = this.getEmptyProject();
+    this.awardModalTab = 'details';
+    this.awardBomItems = [];
 
     // Map lead handler to Order By handler if possible
     let mappedOrderBy = 'K KARTHIKEYAN';
@@ -1441,6 +1633,9 @@ export class SalesComponent implements OnInit, AfterViewInit, OnDestroy {
     this.awardProjectForm.documents = false;
     this.awardProjectForm.warranty = false;
     this.awardProjectForm.handedOver = false;
+
+    // Attach BOM items configured in the BOM tab
+    this.awardProjectForm.bomItems = this.awardBomItems;
 
     // 1. Create project in Awarded Sites
     this.projectService.createProject(this.awardProjectForm).subscribe({

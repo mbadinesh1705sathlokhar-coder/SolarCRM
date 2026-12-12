@@ -185,11 +185,11 @@
                  (click)="startEditPastRecord(p)"
                  class="text-decoration-none text-dark hover-primary text-truncate d-inline-block cursor-pointer"
                  style="max-width: 340px;"
-                 [title]="(p.clientSiteName || p.clientName) ? (p.clientSiteName || p.clientName) + ' (Click to edit)' : 'Click to edit payment'">
-                {{ p.clientSiteName || p.clientName }}
+                 [title]="cleanClientSiteName(p.clientSiteName || p.clientName) ? cleanClientSiteName(p.clientSiteName || p.clientName) + ' (Click to edit)' : 'Click to edit payment'">
+                {{ cleanClientSiteName(p.clientSiteName || p.clientName) }}
               </a>
-              <span *ngIf="!canEdit()" class="text-truncate d-inline-block" style="max-width: 340px;" [title]="p.clientSiteName || p.clientName">
-                {{ p.clientSiteName || p.clientName }}
+              <span *ngIf="!canEdit()" class="text-truncate d-inline-block" style="max-width: 340px;" [title]="cleanClientSiteName(p.clientSiteName || p.clientName)">
+                {{ cleanClientSiteName(p.clientSiteName || p.clientName) }}
               </span>
             </td>
             <td>

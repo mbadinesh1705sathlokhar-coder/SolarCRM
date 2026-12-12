@@ -1783,9 +1783,41 @@
           </div>
         </div>
 
+        <!-- Modal Tab Switcher: Site Details vs BOM & Cost Sheet -->
+        <div class="bg-white border-bottom px-4 pt-2 pb-0 d-flex align-items-center justify-content-between" style="flex-shrink: 0;">
+          <ul class="nav nav-tabs border-bottom-0 gap-1">
+            <li class="nav-item">
+              <button type="button"
+                      class="nav-link fw-bold small px-3 py-2 border-0"
+                      [ngClass]="awardModalTab === 'details' ? 'active text-primary border-bottom border-primary border-3 bg-transparent' : 'text-secondary bg-transparent'"
+                      (click)="awardModalTab = 'details'">
+                <i class="bi bi-building-gear me-1"></i> Site Details &amp; Milestones
+              </button>
+            </li>
+            <li class="nav-item">
+              <button type="button"
+                      class="nav-link fw-bold small px-3 py-2 border-0 d-flex align-items-center gap-1.5"
+                      [ngClass]="awardModalTab === 'bom' ? 'active text-primary border-bottom border-primary border-3 bg-transparent' : 'text-secondary bg-transparent'"
+                      (click)="awardModalTab = 'bom'">
+                <i class="bi bi-box-seam-fill"></i>
+                <span>BOM (Bill of Materials)</span>
+                <span class="badge rounded-pill font-mono" [ngClass]="awardBomItems.length > 0 ? 'bg-primary text-white' : 'bg-light text-secondary border'">
+                  {{ awardBomItems.length }}
+                </span>
+              </button>
+            </li>
+          </ul>
+          <div *ngIf="awardBomItems.length > 0" class="small font-mono text-muted pb-1 d-none d-md-block">
+            Est. BOM Total: <strong class="text-primary">₹ {{ awardBomGrandTotal | number:'1.2-2' }}</strong>
+          </div>
+        </div>
+
         <!-- Form Body -->
         <form (ngSubmit)="submitAwardedSiteProject()" style="display: flex; flex-direction: column; overflow: hidden; height: 100%;">
-          <div class="modal-body p-4 bg-light" style="overflow-y: auto; flex: 1 1 auto; max-height: calc(90vh - 140px);">
+          <div class="modal-body p-4 bg-light" style="overflow-y: auto; flex: 1 1 auto; max-height: calc(90vh - 185px);">
+
+            <!-- TAB 1: SITE DETAILS, TECHNICAL, COMMERCIALS & MILESTONES -->
+            <div *ngIf="awardModalTab === 'details'">
 
             <!-- CARD 1: SITE & CLIENT DETAILS -->
             <div class="card border-0 shadow-xs rounded-3 p-3 mb-3 bg-white">
@@ -1996,6 +2028,188 @@
                 </div>
               </div>
             </div>
+
+            </div> <!-- End Tab 1 (details) -->
+
+            <!-- TAB 2: BOM (BILL OF MATERIALS) & COST SHEET -->
+            <div *ngIf="awardModalTab === 'bom'">
+              <!-- BOM Summary Strip -->
+              <div class="card border-0 shadow-xs rounded-3 p-3 mb-3 bg-white">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                  <div>
+                    <div class="text-uppercase text-muted fw-bold" style="font-size: 0.7rem;">Site Value</div>
+                    <div class="fs-6 fw-bold text-dark font-mono">₹ {{ (awardProjectForm.siteValue || 0) | number:'1.2-2' }}</div>
+                  </div>
+                  <div>
+                    <div class="text-uppercase text-muted fw-bold" style="font-size: 0.7rem;">Base BOM Cost</div>
+                    <div class="fs-6 fw-bold text-secondary font-mono">₹ {{ awardBomBaseTotal | number:'1.2-2' }}</div>
+                  </div>
+                  <div>
+                    <div class="text-uppercase text-muted fw-bold" style="font-size: 0.7rem;">Total GST</div>
+                    <div class="fs-6 fw-bold text-info font-mono">₹ {{ awardBomGstTotal | number:'1.2-2' }}</div>
+                  </div>
+                  <div>
+                    <div class="text-uppercase text-muted fw-bold" style="font-size: 0.7rem;">Total Material Cost</div>
+                    <div class="fs-5 fw-bold text-primary font-mono">₹ {{ awardBomGrandTotal | number:'1.2-2' }}</div>
+                  </div>
+                  <div>
+                    <div class="text-uppercase text-muted fw-bold" style="font-size: 0.7rem;">Budget Variance</div>
+                    <div class="fs-6 fw-bold font-mono"
+                         [ngClass]="((awardProjectForm.siteValue || 0) - awardBomGrandTotal) >= 0 ? 'text-success' : 'text-danger'">
+                      ₹ {{ ((awardProjectForm.siteValue || 0) - awardBomGrandTotal) | number:'1.2-2' }}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- BOM Action Toolbar -->
+              <div class="card border-0 shadow-xs rounded-3 p-3 bg-white">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-2 mb-3 border-bottom">
+                  <div>
+                    <h6 class="fw-bold text-dark mb-0 d-flex align-items-center gap-2">
+                      <i class="bi bi-box-seam-fill text-primary"></i> Bill of Materials (BOM)
+                    </h6>
+                    <small class="text-muted">Add materials from AddList groups or individual rows with planned quantities and rates.</small>
+                  </div>
+                  <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <div class="dropdown d-inline-block" *ngIf="bomGroupKeys.length > 0">
+                      <button class="btn btn-sm btn-outline-primary dropdown-toggle fw-semibold px-2.5 py-1 shadow-xs"
+                              type="button"
+                              data-bs-toggle="dropdown"
+                              aria-expanded="false">
+                        <i class="bi bi-collection me-1"></i> + Add Group
+                      </button>
+                      <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="max-height: 260px; overflow-y: auto;">
+                        <li><h6 class="dropdown-header">Import Group from AddList:</h6></li>
+                        <li *ngFor="let grp of bomGroupKeys">
+                          <a class="dropdown-item small cursor-pointer" (click)="addAwardBomGroup(grp)">
+                            <i class="bi bi-plus me-1 text-primary"></i> {{ grp }} ({{ (bomGroupMap[grp] || []).length }})
+                          </a>
+                        </li>
+                      </ul>
+                    </div>
+
+                    <button type="button"
+                            class="btn btn-sm btn-primary fw-bold px-3 py-1 shadow-xs d-flex align-items-center gap-1"
+                            (click)="addAwardBomRow()">
+                      <i class="bi bi-plus-circle-fill"></i> Add Material
+                    </button>
+
+                    <button *ngIf="awardBomItems.length > 0"
+                            type="button"
+                            class="btn btn-sm btn-outline-danger px-2.5 py-1 shadow-xs"
+                            (click)="clearAwardBomItems()">
+                      <i class="bi bi-trash"></i> Clear
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Empty BOM State -->
+                <div *ngIf="awardBomItems.length === 0" class="text-center py-4 text-muted bg-light rounded-3 border border-dashed">
+                  <i class="bi bi-box-seam fs-2 d-block mb-2 text-secondary"></i>
+                  <p class="mb-2 fw-semibold text-dark">No BOM materials added yet.</p>
+                  <p class="small mb-3">Click <strong>"+ Add Group"</strong> or <strong>"+ Add Material"</strong> to configure the Bill of Materials for this Awarded Site.</p>
+                  <button type="button" class="btn btn-sm btn-primary fw-bold px-3" (click)="addAwardBomRow()">
+                    <i class="bi bi-plus-lg me-1"></i> Add 1st BOM Material
+                  </button>
+                </div>
+
+                <!-- BOM Items Table -->
+                <div *ngIf="awardBomItems.length > 0" class="table-responsive border rounded-3">
+                  <table class="table table-sm table-hover align-middle mb-0">
+                    <thead class="table-light text-uppercase text-secondary" style="font-size: 0.72rem;">
+                      <tr>
+                        <th class="text-center" style="width: 38px;">#</th>
+                        <th style="min-width: 140px;">Material Group</th>
+                        <th style="min-width: 130px;">Category / Type</th>
+                        <th style="min-width: 160px;">Specification / Rating</th>
+                        <th style="width: 75px;">UOM</th>
+                        <th class="text-end" style="width: 85px;">Qty</th>
+                        <th class="text-end" style="width: 95px;">Rate (₹)</th>
+                        <th class="text-center" style="width: 70px;">GST %</th>
+                        <th class="text-end" style="min-width: 105px;">Total (₹)</th>
+                        <th class="text-center" style="width: 40px;"></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr *ngFor="let b of awardBomItems; let bi = index">
+                        <td class="text-center text-muted font-mono small">{{ bi + 1 }}</td>
+                        <td>
+                          <select class="form-select form-select-sm fw-semibold"
+                                  [(ngModel)]="b.materialGroup"
+                                  (change)="onAwardBomGroupChange(b)"
+                                  [name]="'award_bom_grp_' + bi">
+                            <option *ngFor="let g of getAwardBomMaterialGroups()" [value]="g">{{ g }}</option>
+                          </select>
+                        </td>
+                        <td>
+                          <select class="form-select form-select-sm text-primary fw-semibold"
+                                  [(ngModel)]="b.categoryType"
+                                  (change)="onAwardBomCategoryChange(b)"
+                                  [name]="'award_bom_cat_' + bi">
+                            <option *ngFor="let t of getAwardBomCategoryTypes(b.materialGroup)" [value]="t">{{ t }}</option>
+                          </select>
+                        </td>
+                        <td>
+                          <select class="form-select form-select-sm fw-semibold"
+                                  [(ngModel)]="b.specification"
+                                  (change)="onAwardBomSpecChange(b)"
+                                  [name]="'award_bom_spec_' + bi">
+                            <option value="">-- Select Spec --</option>
+                            <option *ngFor="let s of getAwardBomSpecs(b.materialGroup, b.categoryType)" [value]="s">{{ s }}</option>
+                            <option *ngIf="b.specification && !getAwardBomSpecs(b.materialGroup, b.categoryType).includes(b.specification)" [value]="b.specification">{{ b.specification }}</option>
+                          </select>
+                        </td>
+                        <td>
+                          <select class="form-select form-select-sm"
+                                  [(ngModel)]="b.uom"
+                                  [name]="'award_bom_uom_' + bi">
+                            <option *ngFor="let u of awardUomOptions" [value]="u">{{ u }}</option>
+                            <option *ngIf="b.uom && !awardUomOptions.includes(b.uom)" [value]="b.uom">{{ b.uom }}</option>
+                          </select>
+                        </td>
+                        <td>
+                          <input type="number" step="any" min="0"
+                                 class="form-control form-control-sm text-end font-mono fw-bold"
+                                 [(ngModel)]="b.plannedQty"
+                                 (input)="recalculateAwardBomItem(b)"
+                                 [name]="'award_bom_qty_' + bi">
+                        </td>
+                        <td>
+                          <input type="number" step="any" min="0"
+                                 class="form-control form-control-sm text-end font-mono fw-bold"
+                                 [(ngModel)]="b.unitRate"
+                                 (input)="recalculateAwardBomItem(b)"
+                                 [name]="'award_bom_rate_' + bi">
+                        </td>
+                        <td>
+                          <input type="number" step="any" min="0"
+                                 class="form-control form-control-sm text-center font-mono"
+                                 [(ngModel)]="b.gstPercent"
+                                 (input)="recalculateAwardBomItem(b)"
+                                 [name]="'award_bom_gst_' + bi">
+                        </td>
+                        <td class="text-end font-mono fw-bold text-dark">
+                          {{ (b.estAmount || 0) | number:'1.2-2' }}
+                        </td>
+                        <td class="text-center">
+                          <button type="button" class="btn btn-sm btn-outline-danger border-0 p-1" (click)="removeAwardBomRow(bi)" title="Remove item">
+                            <i class="bi bi-x-lg"></i>
+                          </button>
+                        </td>
+                      </tr>
+                    </tbody>
+                    <tfoot class="table-light border-top">
+                      <tr class="fw-bold small">
+                        <td colspan="8" class="text-end text-uppercase text-secondary">Grand Total (Incl. GST):</td>
+                        <td class="text-end font-mono text-primary">₹ {{ awardBomGrandTotal | number:'1.2-2' }}</td>
+                        <td></td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              </div>
+            </div> <!-- End Tab 2 (bom) -->
 
           </div>
 

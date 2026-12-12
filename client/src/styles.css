@@ -74,6 +74,43 @@ code, .font-mono {
   background-color: #f8fafc;
 }
 
+/* Global 7-Row Data Table Scroll Container across all data pages */
+/* Keeps the horizontal scrollbar visible immediately after ~7 rows without scrolling to page bottom */
+.table-responsive {
+  max-height: 465px;
+  overflow-x: auto;
+  overflow-y: auto;
+  position: relative;
+  scrollbar-width: thin;
+  scrollbar-color: #94a3b8 #f1f5f9;
+}
+
+.table-responsive thead th {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+
+.table-responsive::-webkit-scrollbar {
+  width: 9px;
+  height: 10px;
+}
+
+.table-responsive::-webkit-scrollbar-track {
+  background: #f1f5f9;
+  border-radius: 5px;
+}
+
+.table-responsive::-webkit-scrollbar-thumb {
+  background: #94a3b8;
+  border-radius: 5px;
+  border: 2px solid #f1f5f9;
+}
+
+.table-responsive::-webkit-scrollbar-thumb:hover {
+  background: #64748b;
+}
+
 /* Status Badges */
 .badge-site-type {
   padding: 4px 8px;

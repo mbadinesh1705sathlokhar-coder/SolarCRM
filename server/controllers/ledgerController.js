@@ -159,10 +159,12 @@ async function resolveProjectSiteId(siteId, clientName, clientSiteName) {
     }
 
     if (matchedProj) {
-        const cap = matchedProj.siteCapacity ? `${matchedProj.siteCapacity}KW ` : '';
+        const cleanCapVal = matchedProj.siteCapacity ? String(matchedProj.siteCapacity).replace(/\s*kw\s*/gi, '').trim() : '';
+        const cap = cleanCapVal ? `${cleanCapVal} kW, ` : '';
         const loc = matchedProj.location ? `, ${matchedProj.location}` : '';
-        const fullClientSiteName = (rawClientSite && rawClientSite.toUpperCase().includes(matchedProj.siteId.toUpperCase()))
-            ? rawClientSite
+        const sanitizedRawClientSite = rawClientSite.replace(/(\d+(?:\.\d+)?)\s*(?:kw\s*)+/gi, '$1 kW');
+        const fullClientSiteName = (sanitizedRawClientSite && sanitizedRawClientSite.toUpperCase().includes(matchedProj.siteId.toUpperCase()))
+            ? sanitizedRawClientSite
             : `${matchedProj.siteId} : ${cap}${matchedProj.clientName || ''}${loc}`.trim();
         return {
             siteId: matchedProj.siteId,

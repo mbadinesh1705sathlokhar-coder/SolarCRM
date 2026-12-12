@@ -255,6 +255,7 @@ export interface CartItem {
   clientLocation: string;
   quantity: number;
   unit: string;
+  rate?: number;
   vendorName?: string;
   procurementStatus: 'Yet to start' | 'Requested To Vendor' | 'PO Processed' | 'Transporting' | 'Dispatched' | string;
   totalAmount: number;

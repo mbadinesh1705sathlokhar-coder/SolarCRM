@@ -1904,9 +1904,10 @@ export class PoWoLetterheadModalComponent implements OnInit, OnChanges {
     const firstItemDesc = (this.docData.items[0]?.description || '').split('\n')[0] || purposeStr;
     const siteIdVal = this.isWarehouse ? 'WAREHOUSE' : (this.project?.siteId || 'WAREHOUSE');
     const clientNameVal = this.isWarehouse ? 'Warehouse : Sathlokhar H.O' : (this.project?.clientName || 'General');
+    const cleanCap = String(this.project?.siteCapacity || '5').replace(/\s*kw\s*/gi, '').trim();
     const clientSiteNameVal = this.isWarehouse
       ? 'Warehouse : Sathlokhar H.O'
-      : `${siteIdVal} : ${this.project?.siteCapacity || '5'}KW, ${clientNameVal}, ${this.project?.location || 'Chennai'}`;
+      : `${siteIdVal} : ${cleanCap} kW, ${clientNameVal}, ${this.project?.location || 'Chennai'}`;
 
     const firstItem = this.docData.items[0];
     const bomTemplateUpdate = firstItem && this.selectedBomGroup ? {
