@@ -163,19 +163,25 @@ export interface InvoiceBillingRecord {
 
       <!-- KPI Summary Cards -->
       <div class="row g-3 mb-3">
-        <div class="col-md-4 col-6">
+        <div class="col-md-3 col-6">
           <div class="card border-0 shadow-xs rounded-3 p-3 bg-white h-100 border-start border-4 border-primary">
             <div class="text-muted small fw-semibold text-uppercase" style="font-size: 0.7rem;">Total Invoices</div>
             <div class="fs-4 fw-bold text-dark mt-1 font-mono">{{ filteredRecords.length }}</div>
           </div>
         </div>
-        <div class="col-md-4 col-6">
+        <div class="col-md-3 col-6">
           <div class="card border-0 shadow-xs rounded-3 p-3 bg-white h-100 border-start border-4 border-success">
-            <div class="text-muted small fw-semibold text-uppercase" style="font-size: 0.7rem;">Total Invoice Value</div>
+            <div class="text-muted small fw-semibold text-uppercase" style="font-size: 0.7rem;">Total Billed Value</div>
             <div class="fs-5 fw-bold text-success mt-1 font-mono">₹ {{ totalInvoiceValue | number:'1.2-2' }}</div>
           </div>
         </div>
-        <div class="col-md-4 col-12">
+        <div class="col-md-3 col-6">
+          <div class="card border-0 shadow-xs rounded-3 p-3 bg-white h-100 border-start border-4 border-warning">
+            <div class="text-muted small fw-semibold text-uppercase" style="font-size: 0.7rem;">Total Non Billed Value</div>
+            <div class="fs-5 fw-bold text-warning-emphasis mt-1 font-mono">₹ {{ totalNonBilledValue | number:'1.2-2' }}</div>
+          </div>
+        </div>
+        <div class="col-md-3 col-6">
           <div class="card border-0 shadow-xs rounded-3 p-3 bg-white h-100 border-start border-4 border-info">
             <div class="text-muted small fw-semibold text-uppercase" style="font-size: 0.7rem;">Material Supply / I&amp;C Work</div>
             <div class="small fw-bold text-dark mt-2">
@@ -220,7 +226,8 @@ export interface InvoiceBillingRecord {
                 <th style="width: 105px;">Date</th>
                 <th style="width: 100px;">SP ID</th>
                 <th style="width: 150px;">Invoice No</th>
-                <th style="width: 140px;" class="text-end">Invoice Value</th>
+                <th style="width: 140px;" class="text-end">Billed Value</th>
+                <th style="width: 150px;" class="text-end">Non Billed Value</th>
                 <th style="width: 200px;">Client Name</th>
                 <th style="width: 130px;" class="text-center">Client Type</th>
                 <th style="width: 135px;" class="text-center">Invoice Type</th>
@@ -230,13 +237,13 @@ export interface InvoiceBillingRecord {
             </thead>
             <tbody>
               <tr *ngIf="loading">
-                <td colspan="8" class="text-center py-5 text-muted">
+                <td colspan="10" class="text-center py-5 text-muted">
                   <div class="spinner-border spinner-border-sm text-primary me-2"></div>
                   Loading Invoice Billing records...
                 </td>
               </tr>
               <tr *ngIf="!loading && filteredRecords.length === 0">
-                <td colspan="8" class="text-center py-5 text-muted">
+                <td colspan="10" class="text-center py-5 text-muted">
                   <i class="bi bi-receipt fs-1 d-block mb-2 text-secondary opacity-50"></i>
                   No Invoice Billing records found. Click <strong>+ Add Invoice</strong> or <strong>Upload</strong> to add records.
                 </td>
@@ -263,9 +270,17 @@ export interface InvoiceBillingRecord {
                   {{ rec.invoiceNo }}
                 </td>
 
-                <!-- 4. Invoice Value (double) -->
+                <!-- 4. Billed Value (double) -->
                 <td class="text-end font-mono fw-bold text-dark text-nowrap" style="font-size: 0.79rem;">
                   ₹ {{ (rec.invoiceValue || 0) | number:'1.2-2' }}
+                </td>
+
+                <!-- 4b. Non Billed Value (Site Value - Billed Value) -->
+                <td class="text-end font-mono fw-bold text-nowrap"
+                    [ngClass]="getNonBilledValue(rec) > 0 ? 'text-warning-emphasis' : 'text-success'"
+                    style="font-size: 0.79rem;"
+                    [title]="'Site Value: ₹ ' + (getProjectSiteValue(rec) | number:'1.2-2') + ' − Billed Value: ₹ ' + (getTotalBilledForSite(rec) | number:'1.2-2')">
+                  ₹ {{ getNonBilledValue(rec) | number:'1.2-2' }}
                 </td>
 
                 <!-- 5. Client Name (Clickable to Edit) -->
@@ -792,7 +807,7 @@ export interface InvoiceBillingRecord {
                           <span>{{ doc.roundOff >= 0 ? '+' + (doc.roundOff | number:'1.2-2') : (doc.roundOff | number:'1.2-2') }}</span>
                         </div>
                         <div class="d-flex justify-content-between border-top pt-1 mt-1 fw-bold text-success" style="font-size: 0.84rem;">
-                          <span>Total After Tax (Invoice Value):</span>
+                          <span>Total After Tax (Billed Value):</span>
                           <span>₹ {{ doc.totalAfterTax | number:'1.2-2' }}</span>
                         </div>
                       </div>
@@ -1697,8 +1712,58 @@ export class InvoiceBillingComponent implements OnInit {
     });
   }
 
+  getProjectForRecord(rec: InvoiceBillingRecord): Project | undefined {
+    const spId = this.getResolvedSpId(rec);
+    let matched = spId && spId !== '—'
+      ? this.projects.find(p => (p.siteId || '').toLowerCase().trim() === spId.toLowerCase().trim())
+      : undefined;
+    if (!matched && rec.clientName) {
+      matched = this.findProjectByClient(rec.clientName);
+    }
+    return matched;
+  }
+
+  getProjectSiteValue(rec: InvoiceBillingRecord): number {
+    const proj = this.getProjectForRecord(rec);
+    return Number(proj?.siteValue) || 0;
+  }
+
+  getTotalBilledForSite(rec: InvoiceBillingRecord): number {
+    const proj = this.getProjectForRecord(rec);
+    if (!proj) return Number(rec.invoiceValue) || 0;
+    const targetSiteId = (proj.siteId || '').toLowerCase().trim();
+    return this.records.reduce((sum, r) => {
+      const rSp = this.getResolvedSpId(r).toLowerCase().trim();
+      if (rSp === targetSiteId) {
+        return sum + (Number(r.invoiceValue) || 0);
+      }
+      return sum;
+    }, 0);
+  }
+
+  getNonBilledValue(rec: InvoiceBillingRecord): number {
+    const siteVal = this.getProjectSiteValue(rec);
+    if (siteVal <= 0) return 0;
+    const billed = this.getTotalBilledForSite(rec);
+    return Math.max(0, parseFloat((siteVal - billed).toFixed(2)));
+  }
+
   get totalInvoiceValue(): number {
     return this.filteredRecords.reduce((s, r) => s + (Number(r.invoiceValue) || 0), 0);
+  }
+
+  get totalNonBilledValue(): number {
+    const seenSites = new Set<string>();
+    let total = 0;
+    for (const r of this.filteredRecords) {
+      const proj = this.getProjectForRecord(r);
+      if (!proj) continue;
+      const key = (proj.siteId || '').toLowerCase().trim();
+      if (!key || seenSites.has(key)) continue;
+      seenSites.add(key);
+      total += this.getNonBilledValue(r);
+    }
+    return parseFloat(total.toFixed(2));
   }
 
   get materialSupplyCount(): number {
@@ -2253,7 +2318,8 @@ export class InvoiceBillingComponent implements OnInit {
       'Date': this.formatDateDisplay(r.invoiceDate),
       'SP ID': this.getResolvedSpId(r),
       'Invoice No': r.invoiceNo,
-      'Invoice Value': Number(r.invoiceValue) || 0,
+      'Billed Value': Number(r.invoiceValue) || 0,
+      'Non Billed Value': this.getNonBilledValue(r),
       'Client Name': r.clientName,
       'Invoice Type': r.invoiceType,
       'Bill to': r.billTo || ''
