@@ -1,5 +1,6 @@
 const { VendorPaymentQuote } = require('../models/VendorPaymentQuote');
 const { CostComparison } = require('../models/CostComparison');
+const { PaymentPendingItem } = require('../models/PaymentPendingItem');
 
 // ==========================================
 // VENDOR PAYMENT QUOTES (Accounts Quotation)
@@ -300,6 +301,89 @@ async function deleteCostComparison(req, res) {
     }
 }
 
+// ==========================================
+// PAYMENT PENDING LIST (CRUD Reference Sheet)
+// ==========================================
+
+async function getAllPaymentPendingItems(req, res) {
+    try {
+        try {
+            const { conDb } = require('../database/database');
+            await conDb.query('ALTER TABLE payment_pending_items ADD COLUMN paid_date DATE NULL AFTER is_paid;');
+        } catch (e) {}
+        const records = await PaymentPendingItem.findAll({
+            order: [['id', 'ASC']]
+        });
+        res.json({ success: true, count: records.length, data: records });
+    } catch (err) {
+        console.error('Error fetching payment pending items:', err);
+        res.status(500).json({ success: false, message: 'Failed to fetch payment pending list' });
+    }
+}
+
+async function createPaymentPendingItem(req, res) {
+    try {
+        const { vendorId, vendorName, paymentAmount, isPaid, paidDate, remarks } = req.body;
+        const paidBool = Boolean(isPaid);
+        const created = await PaymentPendingItem.create({
+            vendorId: vendorId ? Number(vendorId) : null,
+            vendorName: (vendorName || '').trim(),
+            paymentAmount: Number(paymentAmount) || 0,
+            isPaid: paidBool,
+            paidDate: paidBool ? (paidDate || new Date().toISOString().split('T')[0]) : null,
+            remarks: remarks || ''
+        });
+        res.status(201).json({ success: true, data: created });
+    } catch (err) {
+        console.error('Error creating payment pending item:', err);
+        res.status(500).json({ success: false, message: 'Failed to create payment pending item' });
+    }
+}
+
+async function updatePaymentPendingItem(req, res) {
+    try {
+        const record = await PaymentPendingItem.findByPk(req.params.id);
+        if (!record) {
+            return res.status(404).json({ success: false, message: 'Payment pending item not found' });
+        }
+        const { vendorId, vendorName, paymentAmount, isPaid, paidDate, remarks } = req.body;
+        const updateData = {};
+        if (vendorId !== undefined) updateData.vendorId = vendorId ? Number(vendorId) : null;
+        if (vendorName !== undefined) updateData.vendorName = String(vendorName || '').trim();
+        if (paymentAmount !== undefined) updateData.paymentAmount = Number(paymentAmount) || 0;
+        if (isPaid !== undefined) {
+            updateData.isPaid = Boolean(isPaid);
+            if (!updateData.isPaid) {
+                updateData.paidDate = null;
+            } else if (paidDate === undefined && !record.paidDate) {
+                updateData.paidDate = new Date().toISOString().split('T')[0];
+            }
+        }
+        if (paidDate !== undefined) updateData.paidDate = paidDate || null;
+        if (remarks !== undefined) updateData.remarks = remarks;
+
+        await record.update(updateData);
+        res.json({ success: true, data: record });
+    } catch (err) {
+        console.error('Error updating payment pending item:', err);
+        res.status(500).json({ success: false, message: 'Failed to update payment pending item' });
+    }
+}
+
+async function deletePaymentPendingItem(req, res) {
+    try {
+        const record = await PaymentPendingItem.findByPk(req.params.id);
+        if (!record) {
+            return res.status(404).json({ success: false, message: 'Payment pending item not found' });
+        }
+        await record.destroy();
+        res.json({ success: true, message: 'Payment pending item deleted successfully' });
+    } catch (err) {
+        console.error('Error deleting payment pending item:', err);
+        res.status(500).json({ success: false, message: 'Failed to delete payment pending item' });
+    }
+}
+
 module.exports = {
     getAllVendorPaymentQuotes,
     getVendorPaymentQuoteById,
@@ -310,5 +394,9 @@ module.exports = {
     getCostComparisonById,
     createCostComparison,
     updateCostComparison,
-    deleteCostComparison
+    deleteCostComparison,
+    getAllPaymentPendingItems,
+    createPaymentPendingItem,
+    updatePaymentPendingItem,
+    deletePaymentPendingItem
 };

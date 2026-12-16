@@ -30,6 +30,31 @@ async function getAllVendors(req, res) {
     }
 }
 
+// Helper: normalize vendor names for two-way fuzzy matching (handles M/s., punctuation, shorter names in Expenses Ledger)
+function normalizeVendorKey(name) {
+    return String(name || '')
+        .toLowerCase()
+        .replace(/^m\/s\.?\s*/i, '')
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+function matchesVendorName(expenseVendor, targetVendor) {
+    const eNorm = normalizeVendorKey(expenseVendor);
+    const tNorm = normalizeVendorKey(targetVendor);
+    if (!eNorm || !tNorm) return false;
+    if (eNorm === tNorm) return true;
+    if (eNorm.length >= 4 && tNorm.includes(eNorm)) return true;
+    if (tNorm.length >= 4 && eNorm.includes(tNorm)) return true;
+    const eWords = eNorm.split(' ');
+    const tWords = tNorm.split(' ');
+    if (eWords[0].length >= 4 && eWords[0] === tWords[0] && eWords.length >= 2 && tWords.length >= 2 && eWords[1] === tWords[1]) {
+        return true;
+    }
+    return false;
+}
+
 // --- GET SINGLE VENDOR WITH FULL LEDGER (PO/WO, Payments, Expenses Sync) ---
 async function getVendorWithLedger(req, res) {
     try {
@@ -51,19 +76,21 @@ async function getVendorWithLedger(req, res) {
             order: [['date', 'DESC'], ['id', 'DESC']]
         });
 
-        // Fetch matching Expenses from SiteExpenseLedger by vendor name
-        const vendorNameClean = vendor.vendorName.replace(/^M\/s\.?\s*/i, '').replace(/,+$/, '').trim();
+        // Fetch matching Expenses from SiteExpenseLedger by vendor name (two-way normalized match)
         let syncedExpenses = [];
         try {
-            syncedExpenses = await SiteExpenseLedger.findAll({
+            const allWithVendor = await SiteExpenseLedger.findAll({
                 where: {
-                    [Op.or]: [
-                        { vendorName: { [Op.like]: `%${vendor.vendorName.trim()}%` } },
-                        ...(vendorNameClean ? [{ vendorName: { [Op.like]: `%${vendorNameClean}%` } }] : [])
-                    ]
+                    vendorName: {
+                        [Op.and]: [
+                            { [Op.ne]: null },
+                            { [Op.ne]: '' }
+                        ]
+                    }
                 },
-                order: [['expenseDate', 'DESC']]
+                order: [['expenseDate', 'DESC'], ['id', 'DESC']]
             });
+            syncedExpenses = allWithVendor.filter(exp => matchesVendorName(exp.vendorName, vendor.vendorName));
         } catch (expErr) {
             console.warn('Error fetching synced expenses for vendor:', expErr.message);
         }

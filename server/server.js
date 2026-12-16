@@ -21,6 +21,7 @@ const { BomMaterialMaster } = require('./models/BomMaterialMaster');
 const { InvoiceBilling } = require('./models/InvoiceBilling');
 const { VendorPaymentQuote } = require('./models/VendorPaymentQuote');
 const { CostComparison } = require('./models/CostComparison');
+const { PaymentPendingItem } = require('./models/PaymentPendingItem');
 
 const projectRoutes = require('./routes/projectRoutes');
 const ledgerRoutes = require('./routes/ledgerRoutes');

@@ -10,7 +10,11 @@ const {
     getCostComparisonById,
     createCostComparison,
     updateCostComparison,
-    deleteCostComparison
+    deleteCostComparison,
+    getAllPaymentPendingItems,
+    createPaymentPendingItem,
+    updatePaymentPendingItem,
+    deletePaymentPendingItem
 } = require('../controllers/billingExtraController');
 
 // Vendor Payment Quotes
@@ -26,5 +30,11 @@ router.get('/cost-comparisons/:id', getCostComparisonById);
 router.post('/cost-comparisons', createCostComparison);
 router.put('/cost-comparisons/:id', updateCostComparison);
 router.delete('/cost-comparisons/:id', deleteCostComparison);
+
+// Payment Pending List
+router.get('/payment-pending', getAllPaymentPendingItems);
+router.post('/payment-pending', createPaymentPendingItem);
+router.put('/payment-pending/:id', updatePaymentPendingItem);
+router.delete('/payment-pending/:id', deletePaymentPendingItem);
 
 module.exports = router;
