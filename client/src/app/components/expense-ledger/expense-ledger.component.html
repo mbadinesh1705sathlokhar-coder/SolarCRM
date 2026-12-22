@@ -263,7 +263,7 @@
           <div class="flex-grow-1" style="min-width: 220px; max-width: 380px;">
             <div class="input-group input-group-sm">
               <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span>
-              <input type="text" class="form-control border-start-0 ps-0" placeholder="Filter BOM by group, spec, vendor, UTR..." [(ngModel)]="purchaseSearchQuery">
+              <input type="text" class="form-control border-start-0 ps-0" placeholder="Filter BOM by group, spec, vendor..." [(ngModel)]="purchaseSearchQuery">
             </div>
           </div>
 
@@ -303,7 +303,7 @@
     <!-- Purchase Dashboard KPI Metric Cards -->
     <div class="row g-2 mb-3">
       <!-- 1. Projected Amount (BOM with GST) -->
-      <div class="col-12 col-sm-6 col-lg-3">
+      <div class="col-12 col-sm-6 col-lg-4">
         <div class="card border-0 shadow-sm rounded-3 bg-white p-2.5">
           <div class="d-flex align-items-center gap-2.5">
             <div class="metric-icon-box bg-primary-subtle text-primary">
@@ -319,7 +319,7 @@
       </div>
 
       <!-- 2. Actual Amount Spent (PO/WO/Petty Cash) -->
-      <div class="col-12 col-sm-6 col-lg-3">
+      <div class="col-12 col-sm-6 col-lg-4">
         <div class="card border-0 shadow-sm rounded-3 bg-white p-2.5">
           <div class="d-flex align-items-center gap-2.5">
             <div class="metric-icon-box bg-danger-subtle text-danger">
@@ -334,24 +334,8 @@
         </div>
       </div>
 
-      <!-- 3. Vendor Amount Paid (Manual) -->
-      <div class="col-12 col-sm-6 col-lg-3">
-        <div class="card border-0 shadow-sm rounded-3 bg-white p-2.5">
-          <div class="d-flex align-items-center gap-2.5">
-            <div class="metric-icon-box bg-warning-subtle text-warning">
-              <i class="bi bi-cash-stack fs-5"></i>
-            </div>
-            <div>
-              <div class="text-muted fw-semibold text-uppercase" style="font-size: 0.68rem;">Vendor Amount Paid</div>
-              <div class="fw-bold text-dark font-mono fs-6">₹ {{ getPurchaseTotalVendorPaid() | number:'1.2-2' }}</div>
-              <div class="text-muted" style="font-size: 0.68rem;">Manually Typed Payments</div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- 4. Budget Balance / Dispatched Status -->
-      <div class="col-12 col-sm-6 col-lg-3">
+      <!-- 3. Budget Balance / Dispatched Status -->
+      <div class="col-12 col-sm-12 col-lg-4">
         <div class="card border-0 shadow-sm rounded-3 bg-white p-2.5" [class.border-danger]="getPurchaseVariance() < 0">
           <div class="d-flex align-items-center gap-2.5">
             <div class="metric-icon-box" [ngClass]="getPurchaseVariance() >= 0 ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger'">
@@ -402,8 +386,6 @@
               <th style="min-width: 135px;" class="text-end">Projected Amount</th>
               <th style="min-width: 145px;" class="text-end">Actual Amount Spent</th>
               <th style="min-width: 155px;">Vendor Name</th>
-              <th style="min-width: 140px;" class="text-end">Vendor Amount Paid</th>
-              <th style="min-width: 160px; width: 160px;">UTR No.</th>
               <th style="min-width: 80px; width: 80px;" class="text-center">Dispatched</th>
             </tr>
           </thead>
@@ -459,30 +441,6 @@
                 </div>
               </td>
 
-              <!-- Vendor Amount Paid (Manual Input) Column -->
-              <td class="text-end" (click)="$event.stopPropagation()">
-                <div class="input-group input-group-sm font-mono ms-auto" style="max-width: 140px;">
-                  <span class="input-group-text bg-light px-1.5 fs-8 text-muted">₹</span>
-                  <input type="number"
-                         class="form-control form-control-sm text-end font-mono"
-                         [(ngModel)]="item.vendorAmountPaid"
-                         (change)="saveCurrentProjectBom(true)"
-                         placeholder="0.00"
-                         title="Type Vendor Amount Paid manually">
-                </div>
-              </td>
-
-              <!-- UTR No. Column (Wider Input) -->
-              <td (click)="$event.stopPropagation()">
-                <input type="text"
-                       class="form-control form-control-sm font-mono"
-                       style="min-width: 160px; width: 100%;"
-                       [(ngModel)]="item.utrNo"
-                       (change)="saveCurrentProjectBom(true)"
-                       placeholder="UTR No."
-                       title="Bank Payment UTR Reference">
-              </td>
-
               <!-- Dispatched (Gatepass) Column (Checkbox Only - No Text) -->
               <td class="text-center" (click)="$event.stopPropagation()">
                 <input class="form-check-input cursor-pointer m-0"
@@ -497,7 +455,7 @@
 
             <!-- Empty State -->
             <tr *ngIf="filteredPurchaseDashboardItems.length === 0">
-              <td colspan="8" class="text-center py-5 text-muted">
+              <td colspan="6" class="text-center py-5 text-muted">
                 <i class="bi bi-inbox fs-1 text-secondary opacity-50 d-block mb-2"></i>
                 <div class="fw-semibold">No BOM items found for this project</div>
                 <div class="small text-muted mb-2" *ngIf="!purchaseSearchQuery">No BOM materials have been recorded for this awarded site.</div>
@@ -1200,7 +1158,7 @@
 
             <!-- KPI Metric Cards inside modal -->
             <div class="row g-2 mb-3">
-              <div class="col-12 col-sm-6 col-lg-3">
+              <div class="col-12 col-sm-6 col-lg-4">
                 <div class="card border-0 shadow-sm rounded-3 bg-white p-2.5">
                   <div class="d-flex align-items-center gap-2.5">
                     <div class="metric-icon-box bg-primary-subtle text-primary">
@@ -1214,7 +1172,7 @@
                   </div>
                 </div>
               </div>
-              <div class="col-12 col-sm-6 col-lg-3">
+              <div class="col-12 col-sm-6 col-lg-4">
                 <div class="card border-0 shadow-sm rounded-3 bg-white p-2.5">
                   <div class="d-flex align-items-center gap-2.5">
                     <div class="metric-icon-box bg-danger-subtle text-danger">
@@ -1228,21 +1186,7 @@
                   </div>
                 </div>
               </div>
-              <div class="col-12 col-sm-6 col-lg-3">
-                <div class="card border-0 shadow-sm rounded-3 bg-white p-2.5">
-                  <div class="d-flex align-items-center gap-2.5">
-                    <div class="metric-icon-box bg-warning-subtle text-warning">
-                      <i class="bi bi-cash-stack fs-5"></i>
-                    </div>
-                    <div>
-                      <div class="text-muted fw-semibold text-uppercase" style="font-size: 0.68rem;">Vendor Amount Paid</div>
-                      <div class="fw-bold text-dark font-mono fs-6">₹ {{ getPurchaseTotalVendorPaid() | number:'1.2-2' }}</div>
-                      <div class="text-muted" style="font-size: 0.68rem;">Manually Typed Payments</div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <div class="col-12 col-sm-6 col-lg-3">
+              <div class="col-12 col-sm-12 col-lg-4">
                 <div class="card border-0 shadow-sm rounded-3 bg-white p-2.5" [class.border-danger]="getPurchaseVariance() < 0">
                   <div class="d-flex align-items-center gap-2.5">
                     <div class="metric-icon-box" [ngClass]="getPurchaseVariance() >= 0 ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger'">
@@ -1293,8 +1237,6 @@
                       <th style="min-width: 135px;" class="text-end">Projected Amount</th>
                       <th style="min-width: 145px;" class="text-end">Actual Amount Spent</th>
                       <th style="min-width: 155px;">Vendor Name</th>
-                      <th style="min-width: 140px;" class="text-end">Vendor Amount Paid</th>
-                      <th style="min-width: 160px; width: 160px;">UTR No.</th>
                       <th style="min-width: 80px; width: 80px;" class="text-center">Dispatched</th>
                     </tr>
                   </thead>
@@ -1349,30 +1291,6 @@
                         </div>
                       </td>
 
-                      <!-- Vendor Amount Paid (Manual Input) Column -->
-                      <td class="text-end" (click)="$event.stopPropagation()">
-                        <div class="input-group input-group-sm font-mono ms-auto" style="max-width: 140px;">
-                          <span class="input-group-text bg-light px-1.5 fs-8 text-muted">₹</span>
-                          <input type="number"
-                                 class="form-control form-control-sm text-end font-mono"
-                                 [(ngModel)]="item.vendorAmountPaid"
-                                 (change)="saveCurrentProjectBom(true)"
-                                 placeholder="0.00"
-                                 title="Type Vendor Amount Paid manually">
-                        </div>
-                      </td>
-
-                      <!-- UTR No. Column (Wider Input) -->
-                      <td (click)="$event.stopPropagation()">
-                        <input type="text"
-                               class="form-control form-control-sm font-mono"
-                               style="min-width: 160px; width: 100%;"
-                               [(ngModel)]="item.utrNo"
-                               (change)="saveCurrentProjectBom(true)"
-                               placeholder="UTR No."
-                               title="Bank Payment UTR Reference">
-                      </td>
-
                       <!-- Dispatched (Gatepass) Column (Checkbox Only - No Text) -->
                       <td class="text-center" (click)="$event.stopPropagation()">
                         <input class="form-check-input cursor-pointer m-0"
@@ -1386,7 +1304,7 @@
                     </tr>
 
                     <tr *ngIf="purchaseDashboardItems.length === 0">
-                      <td colspan="8" class="text-center py-4 text-muted">
+                      <td colspan="6" class="text-center py-4 text-muted">
                         <i class="bi bi-inbox fs-1 text-secondary opacity-50 d-block mb-2"></i>
                         <div class="fw-semibold">No BOM items defined for {{ selectedProjectRef.clientName }}</div>
                         <div class="small text-muted mt-1">BOM items are configured from the Awarded Project Master sheet.</div>
@@ -1720,21 +1638,9 @@
             </div>
 
             <!-- Vendor Name -->
-            <div class="col-md-6">
+            <div class="col-md-12">
               <label class="form-label fw-bold small text-secondary">Vendor Name</label>
               <input type="text" class="form-control" [(ngModel)]="bomForm.vendorName" name="bomVendorName" placeholder="e.g. Gravin Earthing, Vikram Solar...">
-            </div>
-
-            <!-- Vendor Amount Paid (Manual) -->
-            <div class="col-md-6">
-              <label class="form-label fw-bold small text-secondary">Vendor Amount Paid (₹) [Manual Entry]</label>
-              <input type="number" class="form-control font-mono" [(ngModel)]="bomForm.vendorAmountPaid" name="bomVendorAmountPaid" placeholder="0.00" min="0" step="any">
-            </div>
-
-            <!-- UTR No. -->
-            <div class="col-md-6">
-              <label class="form-label fw-bold small text-secondary">UTR No. (Bank Transaction Ref)</label>
-              <input type="text" class="form-control font-mono" [(ngModel)]="bomForm.utrNo" name="bomUtrNo" placeholder="e.g. UTR123456789">
             </div>
 
             <!-- Dispatched (Gatepass) Toggle -->

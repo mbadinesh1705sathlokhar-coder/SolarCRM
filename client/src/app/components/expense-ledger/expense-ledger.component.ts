@@ -2769,8 +2769,6 @@ export class ExpenseLedgerComponent implements OnInit, AfterViewInit, OnDestroy 
         'Projected Amount (₹)': projAmt,
         'Actual Amount Spent (₹)': actSpent,
         'Vendor Name': this.getBomVendorName(it),
-        'Vendor Amount Paid (₹)': vPaid,
-        'UTR No.': it.utrNo || '-',
         'Dispatched (Gatepass)': this.isItemDispatched(it) ? 'YES' : 'NO'
       };
     });
@@ -2808,13 +2806,12 @@ export class ExpenseLedgerComponent implements OnInit, AfterViewInit, OnDestroy 
     // Summary Box
     doc.setFontSize(9);
     doc.setTextColor(51, 65, 85);
-    const summaryText = `Total Projected BOM: Rs. ${this.getPurchaseTotalProjected().toLocaleString('en-IN', { minimumFractionDigits: 2 })} | Actual Spent: Rs. ${this.getPurchaseTotalActualSpent().toLocaleString('en-IN', { minimumFractionDigits: 2 })} | Vendor Paid: Rs. ${this.getPurchaseTotalVendorPaid().toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
+    const summaryText = `Total Projected BOM: Rs. ${this.getPurchaseTotalProjected().toLocaleString('en-IN', { minimumFractionDigits: 2 })} | Actual Spent: Rs. ${this.getPurchaseTotalActualSpent().toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
     doc.text(summaryText, margin, 34);
 
     const tableData = this.purchaseDashboardItems.map((it, idx) => {
       const proj = this.getBomProjectedAmount(it);
       const act = this.getBomActualSpent(it);
-      const vPaid = Number(it.vendorAmountPaid) || 0;
       const dispText = this.isItemDispatched(it) ? 'YES (Gatepass)' : 'NO';
 
       return [
@@ -2824,15 +2821,13 @@ export class ExpenseLedgerComponent implements OnInit, AfterViewInit, OnDestroy 
         `Rs. ${proj.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
         `Rs. ${act.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
         this.getBomVendorName(it),
-        vPaid > 0 ? `Rs. ${vPaid.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '-',
-        it.utrNo || '-',
         dispText
       ];
     });
 
     autoTable(doc, {
       startY: 38,
-      head: [['#', 'BOM', 'Qty', 'Projected Amount', 'Actual Spent', 'Vendor Name', 'Vendor Paid', 'UTR No.', 'Dispatched']],
+      head: [['#', 'BOM', 'Qty', 'Projected Amount', 'Actual Spent', 'Vendor Name', 'Dispatched']],
       body: tableData,
       theme: 'grid',
       headStyles: { fillColor: [30, 41, 59], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 8 },

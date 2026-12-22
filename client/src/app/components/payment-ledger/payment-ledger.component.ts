@@ -1,6 +1,7 @@
 import { Component, OnInit, AfterViewInit, OnDestroy, ViewChild, ElementRef, HostListener, inject, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { HttpClient } from '@angular/common/http';
 import { lastValueFrom } from 'rxjs';
 import { ProjectService } from '../../services/project.service';
 import { Project, ClientPayment } from '../../models/project.model';
@@ -28,7 +29,10 @@ export class PaymentLedgerComponent implements OnInit, AfterViewInit, OnDestroy 
   private projectService = inject(ProjectService);
   private masterListService = inject(MasterListService);
   private authService = inject(AuthService);
+  private http = inject(HttpClient);
   private cdr = inject(ChangeDetectorRef);
+
+  invoiceBillings: any[] = [];
 
   closingValueTolerance = 100;
 
@@ -161,8 +165,46 @@ export class PaymentLedgerComponent implements OnInit, AfterViewInit, OnDestroy 
   ngOnInit(): void {
     this.loadProjects();
     this.loadPayments();
+    this.loadInvoiceBillings();
     this.loadClosingTolerance();
     this.loadEngineers();
+  }
+
+  loadInvoiceBillings(): void {
+    this.http.get<{ success: boolean; data: any[] }>('http://localhost:2000/api/invoice-billings').subscribe({
+      next: (res) => {
+        if (res?.success && Array.isArray(res.data)) {
+          this.invoiceBillings = res.data;
+          this.cdr.markForCheck();
+        }
+      },
+      error: () => {}
+    });
+  }
+
+  getBilledValueForClient(c: Partial<Project>): number {
+    if (!c || !this.invoiceBillings.length) return 0;
+    const targetSid = (c.siteId || '').toLowerCase().trim();
+    const targetName = (c.clientName || '').toLowerCase().trim();
+    const sum = this.invoiceBillings.reduce((acc, inv) => {
+      const invSid = (inv.siteId || '').toLowerCase().trim();
+      const invName = (inv.clientName || '').toLowerCase().trim();
+      if (targetSid && invSid && invSid === targetSid) {
+        return acc + (Number(inv.invoiceValue) || 0);
+      }
+      if (!invSid && targetName && invName && invName === targetName) {
+        return acc + (Number(inv.invoiceValue) || 0);
+      }
+      return acc;
+    }, 0);
+    return parseFloat(sum.toFixed(2));
+  }
+
+  getNonBilledValueForClient(c: Partial<Project>): number {
+    const siteVal = Number(c?.siteValue) || 0;
+    if (siteVal <= 0) return 0;
+    const billed = this.getBilledValueForClient(c);
+    return Math.max(0, parseFloat((siteVal - billed).toFixed(2)));
   }
 
   loadEngineers(): void {
@@ -1275,7 +1317,7 @@ export class PaymentLedgerComponent implements OnInit, AfterViewInit, OnDestroy 
 
     const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
     const pageWidth = 297;
-    const margin = 14;
+    const margin = 12;
 
     // Header
     doc.setFillColor(15, 118, 110);
@@ -1283,47 +1325,110 @@ export class PaymentLedgerComponent implements OnInit, AfterViewInit, OnDestroy 
     doc.setFillColor(245, 158, 11);
     doc.rect(0, 24, pageWidth, 1.2, 'F');
 
+    const totalSiteValue = this.filteredClients.reduce((s, c) => s + (Number(c.siteValue) || 0), 0);
+    const totalBilled = this.filteredClients.reduce((s, c) => s + this.getBilledValueForClient(c), 0);
+    const totalNonBilled = this.filteredClients.reduce((s, c) => s + this.getNonBilledValueForClient(c), 0);
+    const totalReceived = this.filteredClients.reduce((s, c) => s + (Number(c.received) || 0), 0);
+    const totalDue = this.filteredClients.reduce((s, c) => s + (Number(c.due) || 0), 0);
+    const totalCapacityKw = this.filteredClients.reduce((s, c) => {
+      const capStr = this.formatCapacity(c.siteCapacity).toLowerCase();
+      const m = capStr.match(/(\d+(?:\.\d+)?)/);
+      if (!m) return s;
+      const val = parseFloat(m[1]) || 0;
+      return s + (capStr.includes('mw') ? val * 1000 : val);
+    }, 0);
+    const formattedTotalCapacity = `${Number(totalCapacityKw.toFixed(2)).toLocaleString('en-IN')} kW`;
+
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(14);
     doc.setTextColor(255, 255, 255);
     doc.text('SOLAR SATHLOKHAR - CLIENT PAYMENT & DUE RECOVERY LEDGER', margin, 11);
 
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8.5);
+    doc.setFontSize(8);
     doc.setTextColor(204, 251, 241);
-    doc.text(`Unique Clients: ${this.filteredClients.length}  |  Total Received: INR ${this.totalCollections.toLocaleString('en-IN')}  |  Total Due Recoverable: INR ${this.totalDueRecoverable.toLocaleString('en-IN')}`, margin, 18);
+    doc.text(
+      `Unique Clients: ${this.filteredClients.length}  |  Total Capacity: ${formattedTotalCapacity}  |  Total Billed: INR ${totalBilled.toLocaleString('en-IN')}  |  Total Non Billed: INR ${totalNonBilled.toLocaleString('en-IN')}  |  Total Received: INR ${totalReceived.toLocaleString('en-IN')}  |  Total Due: INR ${totalDue.toLocaleString('en-IN')}`,
+      margin,
+      18
+    );
 
-    const headers = [['S.No', 'Site ID', 'Client Name', 'Location', 'Site Value (INR)', 'Received (INR)', 'Due Amount (INR)', 'Status']];
-    const body = this.filteredClients.map((c, i) => [
-      i + 1,
-      c.siteId || '',
-      c.clientName || '',
-      c.location || '',
-      c.siteValue ? Number(c.siteValue).toLocaleString('en-IN') : '0',
-      c.received ? Number(c.received).toLocaleString('en-IN') : '0',
-      c.due ? Number(c.due).toLocaleString('en-IN') : '0',
-      this.isFullyPaid(c) ? 'Fully Paid' : 'Due Recoverable'
+    const headers = [[
+      'S.No',
+      'Site ID',
+      'Client Name',
+      'Site Capacity',
+      'Location',
+      'Site Value (INR)',
+      'Billed Value (INR)',
+      'Non Billed Value (INR)',
+      'Received (INR)',
+      'Due Amount (INR)',
+      'Status'
+    ]];
+    const body: any[] = this.filteredClients.map((c, i) => {
+      const billedVal = this.getBilledValueForClient(c);
+      const nonBilledVal = this.getNonBilledValueForClient(c);
+      return [
+        i + 1,
+        c.siteId || '',
+        c.clientName || '',
+        this.formatCapacity(c.siteCapacity),
+        c.location || '',
+        c.siteValue ? Number(c.siteValue).toLocaleString('en-IN') : '0',
+        billedVal ? billedVal.toLocaleString('en-IN') : '0',
+        nonBilledVal ? nonBilledVal.toLocaleString('en-IN') : '0',
+        c.received ? Number(c.received).toLocaleString('en-IN') : '0',
+        c.due ? Number(c.due).toLocaleString('en-IN') : '0',
+        this.isFullyPaid(c) ? 'Fully Paid' : 'Due Recoverable'
+      ];
+    });
+
+    // Append Grand Total row at the end of the last PDF page
+    body.push([
+      '',
+      '',
+      'GRAND TOTAL',
+      formattedTotalCapacity,
+      '',
+      totalSiteValue.toLocaleString('en-IN'),
+      totalBilled.toLocaleString('en-IN'),
+      totalNonBilled.toLocaleString('en-IN'),
+      totalReceived.toLocaleString('en-IN'),
+      totalDue.toLocaleString('en-IN'),
+      `${this.filteredClients.length} Sites`
     ]);
 
     autoTable(doc, {
       head: headers,
       body: body,
       startY: 28,
-      styles: { fontSize: 7.5, cellPadding: 2, overflow: 'linebreak' },
-      headStyles: { fillColor: [15, 118, 110], textColor: 255, fontStyle: 'bold' },
+      margin: { left: margin, right: margin },
+      styles: { fontSize: 7.2, cellPadding: 1.8, overflow: 'linebreak' },
+      headStyles: { fillColor: [15, 118, 110], textColor: 255, fontStyle: 'bold', fontSize: 7 },
       alternateRowStyles: { fillColor: [248, 250, 252] },
       columnStyles: {
-        0: { halign: 'center', cellWidth: 14 },
-        1: { fontStyle: 'bold', cellWidth: 22 },
-        2: { cellWidth: 60 },
-        3: { cellWidth: 40 },
-        4: { halign: 'right', cellWidth: 35 },
-        5: { halign: 'right', cellWidth: 35 },
-        6: { halign: 'right', cellWidth: 35 },
-        7: { halign: 'center', cellWidth: 28 }
+        0: { halign: 'center', cellWidth: 10 },
+        1: { fontStyle: 'bold', cellWidth: 17 },
+        2: { cellWidth: 40 },
+        3: { halign: 'center', cellWidth: 19 },
+        4: { cellWidth: 28 },
+        5: { halign: 'right', cellWidth: 26 },
+        6: { halign: 'right', cellWidth: 26 },
+        7: { halign: 'right', cellWidth: 28 },
+        8: { halign: 'right', cellWidth: 26 },
+        9: { halign: 'right', cellWidth: 26 },
+        10: { halign: 'center', cellWidth: 27 }
       },
       didParseCell: (data) => {
-        if (data.section === 'body' && data.column.index === 7) {
+        if (data.section === 'body' && data.row.index === body.length - 1) {
+          data.cell.styles.fillColor = [204, 251, 241];
+          data.cell.styles.textColor = [15, 23, 42];
+          data.cell.styles.fontStyle = 'bold';
+          data.cell.styles.fontSize = 7.6;
+          return;
+        }
+        if (data.section === 'body' && data.column.index === 10) {
           if (data.cell.raw === 'Fully Paid') {
             data.cell.styles.textColor = [16, 185, 129];
             data.cell.styles.fontStyle = 'bold';
@@ -1346,16 +1451,57 @@ export class PaymentLedgerComponent implements OnInit, AfterViewInit, OnDestroy 
       this.showAlert('No client records available to export to Excel', 'danger');
       return;
     }
-    const headers = ['S.No', 'Site ID', 'Client Name', 'Location', 'Site Value (INR)', 'Received (INR)', 'Due Amount (INR)', 'Status'];
-    const rows = this.filteredClients.map((c, i) => [
+    const headers = [
+      'S.No',
+      'Site ID',
+      'Client Name',
+      'Site Capacity',
+      'Location',
+      'Site Value (INR)',
+      'Billed Value (INR)',
+      'Non Billed Value (INR)',
+      'Received (INR)',
+      'Due Amount (INR)',
+      'Status'
+    ];
+    const totalSiteValue = this.filteredClients.reduce((s, c) => s + (Number(c.siteValue) || 0), 0);
+    const totalBilled = this.filteredClients.reduce((s, c) => s + this.getBilledValueForClient(c), 0);
+    const totalNonBilled = this.filteredClients.reduce((s, c) => s + this.getNonBilledValueForClient(c), 0);
+    const totalReceived = this.filteredClients.reduce((s, c) => s + (Number(c.received) || 0), 0);
+    const totalDue = this.filteredClients.reduce((s, c) => s + (Number(c.due) || 0), 0);
+    const totalCapacityKw = this.filteredClients.reduce((s, c) => {
+      const capStr = this.formatCapacity(c.siteCapacity).toLowerCase();
+      const m = capStr.match(/(\d+(?:\.\d+)?)/);
+      if (!m) return s;
+      const val = parseFloat(m[1]) || 0;
+      return s + (capStr.includes('mw') ? val * 1000 : val);
+    }, 0);
+
+    const rows: any[][] = this.filteredClients.map((c, i) => [
       i + 1,
       `"${c.siteId || ''}"`,
       `"${(c.clientName || '').replace(/"/g, '""')}"`,
+      `"${this.formatCapacity(c.siteCapacity)}"`,
       `"${(c.location || '').replace(/"/g, '""')}"`,
       c.siteValue || 0,
+      this.getBilledValueForClient(c),
+      this.getNonBilledValueForClient(c),
       c.received || 0,
       c.due || 0,
       `"${this.isFullyPaid(c) ? 'Fully Paid' : 'Due Recoverable'}"`
+    ]);
+    rows.push([
+      '',
+      '',
+      '"GRAND TOTAL"',
+      `"${Number(totalCapacityKw.toFixed(2))} kW"`,
+      '',
+      totalSiteValue,
+      totalBilled,
+      totalNonBilled,
+      totalReceived,
+      totalDue,
+      `"${this.filteredClients.length} Sites"`
     ]);
     const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
     const encodedUri = encodeURI(csvContent);
