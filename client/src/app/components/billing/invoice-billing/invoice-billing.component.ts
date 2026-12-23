@@ -153,6 +153,14 @@ export interface InvoiceBillingRecord {
           </button>
 
           <button type="button"
+                  class="btn btn-outline-danger btn-sm fw-semibold px-3 py-2 shadow-xs d-flex align-items-center gap-1.5 bg-white"
+                  (click)="openClearAllModal()"
+                  [disabled]="records.length === 0 || clearingAll"
+                  title="Clear all invoice billing records">
+            <i class="bi bi-trash3-fill"></i> Clear All
+          </button>
+
+          <button type="button"
                   class="btn btn-primary btn-sm fw-bold px-3.5 py-2 shadow-sm d-flex align-items-center gap-1.5"
                   style="background-color: #0f766e; border-color: #0f766e;"
                   (click)="openAddInvoiceModal()">
@@ -1414,6 +1422,48 @@ export interface InvoiceBillingRecord {
         </div>
       </div>
 
+      <!-- Clear All Confirmation Modal -->
+      <div *ngIf="showClearAllModal"
+           class="modal fade show d-block"
+           tabindex="-1"
+           style="background: rgba(15, 23, 42, 0.65); z-index: 2060;">
+        <div class="modal-dialog modal-dialog-centered" style="max-width: 440px;">
+          <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header bg-danger text-white border-0 py-3 px-4">
+              <div class="d-flex align-items-center gap-2">
+                <i class="bi bi-exclamation-triangle-fill fs-5"></i>
+                <h6 class="modal-title fw-bold mb-0">Confirm Clear All Invoices</h6>
+              </div>
+              <button type="button" class="btn-close btn-close-white" (click)="cancelClearAll()" [disabled]="clearingAll"></button>
+            </div>
+            <div class="modal-body p-4 text-center">
+              <div class="mx-auto mb-3 d-flex align-items-center justify-content-center rounded-circle bg-danger-subtle text-danger" style="width: 56px; height: 56px;">
+                <i class="bi bi-trash3-fill fs-3"></i>
+              </div>
+              <h6 class="fw-bold text-dark mb-2">Clear all {{ records.length }} invoice record(s)?</h6>
+              <p class="text-muted small mb-0">
+                Are you sure you want to delete all records in <strong>Invoice Billing</strong>? This action cannot be undone.
+              </p>
+            </div>
+            <div class="modal-footer bg-light border-0 py-3 px-4 d-flex justify-content-end gap-2">
+              <button type="button"
+                      class="btn btn-sm btn-outline-secondary px-3 fw-semibold"
+                      (click)="cancelClearAll()"
+                      [disabled]="clearingAll">
+                No, Cancel
+              </button>
+              <button type="button"
+                      class="btn btn-sm btn-danger px-4 fw-bold shadow-sm"
+                      (click)="confirmClearAll()"
+                      [disabled]="clearingAll">
+                <span *ngIf="clearingAll" class="spinner-border spinner-border-sm me-1"></span>
+                {{ clearingAll ? 'Clearing...' : 'Yes, Clear All' }}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
     </div>
   `,
   styles: [`
@@ -1456,6 +1506,8 @@ export class InvoiceBillingComponent implements OnInit {
 
   loading = false;
   saving = false;
+  showClearAllModal = false;
+  clearingAll = false;
 
   searchTerm = '';
   typeFilter = 'ALL';
@@ -2346,6 +2398,44 @@ export class InvoiceBillingComponent implements OnInit {
       },
       error: () => {
         this.showToast('Failed to delete invoice record.', 'danger');
+      }
+    });
+  }
+
+  openClearAllModal(): void {
+    if (this.records.length === 0) return;
+    this.showClearAllModal = true;
+    this.cdr.markForCheck();
+  }
+
+  cancelClearAll(): void {
+    if (this.clearingAll) return;
+    this.showClearAllModal = false;
+    this.cdr.markForCheck();
+  }
+
+  confirmClearAll(): void {
+    if (this.clearingAll) return;
+    this.clearingAll = true;
+    this.cdr.markForCheck();
+
+    this.http.delete<{ success: boolean; deletedCount?: number }>(`${this.apiUrl}/clear-all`).subscribe({
+      next: (res) => {
+        this.clearingAll = false;
+        this.showClearAllModal = false;
+        if (res?.success) {
+          this.records = [];
+          this.showToast(`Cleared all invoice billing records (${res.deletedCount ?? 0} removed).`, 'success');
+        } else {
+          this.showToast('Failed to clear invoice billing records.', 'danger');
+        }
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.clearingAll = false;
+        this.showClearAllModal = false;
+        this.showToast('Failed to clear invoice billing records.', 'danger');
+        this.cdr.markForCheck();
       }
     });
   }

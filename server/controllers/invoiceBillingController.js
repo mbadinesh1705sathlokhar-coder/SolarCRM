@@ -156,6 +156,17 @@ async function deleteInvoiceBilling(req, res) {
     }
 }
 
+// Clear all Invoice Billing records
+async function clearAllInvoiceBillings(req, res) {
+    try {
+        const deletedCount = await InvoiceBilling.destroy({ where: {} });
+        res.json({ success: true, deletedCount, message: 'All invoice billing records cleared successfully' });
+    } catch (err) {
+        console.error('Error clearing all invoice billings:', err);
+        res.status(500).json({ success: false, message: 'Failed to clear all invoice billing records' });
+    }
+}
+
 // Bulk create Invoice Billing records (for Excel upload)
 async function bulkCreateInvoiceBillings(req, res) {
     try {
@@ -196,5 +207,6 @@ module.exports = {
     createInvoiceBilling,
     bulkCreateInvoiceBillings,
     updateInvoiceBilling,
-    deleteInvoiceBilling
+    deleteInvoiceBilling,
+    clearAllInvoiceBillings
 };

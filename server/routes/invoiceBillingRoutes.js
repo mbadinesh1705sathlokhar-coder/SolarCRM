@@ -6,7 +6,8 @@ const {
     createInvoiceBilling,
     bulkCreateInvoiceBillings,
     updateInvoiceBilling,
-    deleteInvoiceBilling
+    deleteInvoiceBilling,
+    clearAllInvoiceBillings
 } = require('../controllers/invoiceBillingController');
 
 router.get('/', getAllInvoiceBillings);
@@ -14,6 +15,7 @@ router.get('/next-number', getNextInvoiceNo);
 router.post('/bulk', bulkCreateInvoiceBillings);
 router.post('/', createInvoiceBilling);
 router.put('/:id', updateInvoiceBilling);
+router.delete('/clear-all', clearAllInvoiceBillings);
 router.delete('/:id', deleteInvoiceBilling);
 
 module.exports = router;

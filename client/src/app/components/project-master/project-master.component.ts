@@ -1,6 +1,7 @@
 import { Component, OnInit, OnDestroy, AfterViewInit, HostListener, ViewChild, ElementRef, inject, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { HttpClient } from '@angular/common/http';
 import { lastValueFrom } from 'rxjs';
 import Chart from 'chart.js/auto';
 import jsPDF from 'jspdf';
@@ -59,8 +60,11 @@ export class ProjectMasterComponent implements OnInit, OnDestroy, AfterViewInit 
   public authService = inject(AuthService);
   private officeService = inject(OfficeService);
   private campaignService = inject(CampaignService);
+  private http = inject(HttpClient);
   private cdr = inject(ChangeDetectorRef);
   private router = inject(Router);
+
+  invoiceBillings: any[] = [];
 
   isAwardedSitesView = false;
 
@@ -1300,9 +1304,46 @@ export class ProjectMasterComponent implements OnInit, OnDestroy, AfterViewInit 
       this.checkRouteContext();
     });
     this.loadData();
+    this.loadInvoiceBillings();
     this.loadMasterListOptions();
     this.loadBomMaterialsMaster();
     this.loadSalesTeamOptions();
+  }
+
+  loadInvoiceBillings(): void {
+    this.http.get<{ success: boolean; data: any[] }>('http://localhost:2000/api/invoice-billings').subscribe({
+      next: (res) => {
+        if (res?.success && Array.isArray(res.data)) {
+          this.invoiceBillings = res.data;
+          this.cdr.markForCheck();
+        }
+      },
+      error: () => {}
+    });
+  }
+
+  getBilledValueForProject(p: Partial<Project>): number {
+    if (!p || !this.invoiceBillings.length) return 0;
+    const targetSid = (p.siteId || '').toLowerCase().trim();
+    const targetName = (p.clientName || '').toLowerCase().trim();
+    const sum = this.invoiceBillings.reduce((acc, inv) => {
+      const invSid = (inv.siteId || '').toLowerCase().trim();
+      const invName = (inv.clientName || '').toLowerCase().trim();
+      if (targetSid && invSid && invSid === targetSid) {
+        return acc + (Number(inv.invoiceValue) || 0);
+      }
+      if (!invSid && targetName && invName && invName === targetName) {
+        return acc + (Number(inv.invoiceValue) || 0);
+      }
+      return acc;
+    }, 0);
+    return Number(sum.toFixed(2));
+  }
+
+  getNonBilledValueForProject(p: Partial<Project>): number {
+    const siteVal = parseFloat(p?.siteValue as any) || 0;
+    const billed = this.getBilledValueForProject(p);
+    return Number((siteVal - billed).toFixed(2));
   }
 
   private checkRouteContext(): void {
@@ -2068,6 +2109,7 @@ export class ProjectMasterComponent implements OnInit, OnDestroy, AfterViewInit 
     this.loadBomMaterialsMaster();
     this.loadMasterListOptions();
     this.loadSalesTeamOptions();
+    this.loadInvoiceBillings();
     this.isEditMode = false;
     this.currentProjectId = null;
     this.projectForm = this.getEmptyProject();
@@ -2103,6 +2145,7 @@ export class ProjectMasterComponent implements OnInit, OnDestroy, AfterViewInit 
     this.loadBomMaterialsMaster();
     this.loadMasterListOptions();
     this.loadSalesTeamOptions();
+    this.loadInvoiceBillings();
     this.isEditMode = true;
     this.currentProjectId = project.id || null;
     const cleanAddr = (a?: any) => {
@@ -2156,6 +2199,15 @@ export class ProjectMasterComponent implements OnInit, OnDestroy, AfterViewInit 
   }
 
   // Calculated properties in form
+  get formBilledValue(): number {
+    return this.getBilledValueForProject(this.projectForm);
+  }
+
+  get formNonBilledValue(): number {
+    const val = parseFloat(this.projectForm.siteValue as any) || 0;
+    return Number((val - this.formBilledValue).toFixed(2));
+  }
+
   get formDue(): number {
     const val = parseFloat(this.projectForm.siteValue as any) || 0;
     const recv = parseFloat(this.projectForm.received as any) || 0;
@@ -2694,7 +2746,7 @@ export class ProjectMasterComponent implements OnInit, OnDestroy, AfterViewInit 
 
     const headers = [
       'Awarded Date', 'Site ID', 'Client Name', 'Location', 'Contact No', 'Email ID', 'Address',
-      'Site Capacity', 'Site Value', 'Site Type', 'System Type', 'Site Category', 'Client Type',
+      'Site Capacity', 'Site Value', 'Billed Value', 'Non Billed Value', 'Site Type', 'System Type', 'Site Category', 'Client Type',
       'Sale Type', 'Order By', 'Received', 'Due', 'Site Expenses', 'Margin %',
       'Materials Supply', 'Installation', 'EB Process', 'Documents', 'Warranty', 'Handed Over',
       'Work in Process %', 'Completed %'
@@ -2708,8 +2760,10 @@ export class ProjectMasterComponent implements OnInit, OnDestroy, AfterViewInit 
       `"${p.contactNo || ''}"`,
       `"${p.emailId || ''}"`,
       `"${(p.address || '').replace(/"/g, '""')}"`,
-      `"${p.siteCapacity || ''}"`,
+      `"${this.formatCapacity(p.siteCapacity)}"`,
       p.siteValue || 0,
+      this.getBilledValueForProject(p),
+      this.getNonBilledValueForProject(p),
       `"${p.siteType || ''}"`,
       `"${p.systemType || ''}"`,
       `"${p.siteCategory || ''}"`,
@@ -2748,40 +2802,98 @@ export class ProjectMasterComponent implements OnInit, OnDestroy, AfterViewInit 
 
     const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
 
+    const totalSiteValue = this.filteredProjects.reduce((s, p) => s + (Number(p.siteValue) || 0), 0);
+    const totalBilledValue = this.filteredProjects.reduce((s, p) => s + this.getBilledValueForProject(p), 0);
+    const totalNonBilledValue = this.filteredProjects.reduce((s, p) => s + this.getNonBilledValueForProject(p), 0);
+    const totalReceived = this.filteredProjects.reduce((s, p) => s + (Number(p.received) || 0), 0);
+    const totalDue = this.filteredProjects.reduce((s, p) => s + (Number(p.due) || 0), 0);
+    const totalExpenses = this.filteredProjects.reduce((s, p) => s + (Number(p.siteExpenses) || 0), 0);
+    const totalCapacityKw = this.filteredProjects.reduce((s, p) => {
+      const capStr = this.formatCapacity(p.siteCapacity).toLowerCase();
+      const m = capStr.match(/(\d+(?:\.\d+)?)/);
+      if (!m) return s;
+      const val = parseFloat(m[1]) || 0;
+      return s + (capStr.includes('mw') ? val * 1000 : val);
+    }, 0);
+    const overallMarginPct = totalSiteValue > 0
+      ? Number((((totalReceived - totalExpenses) / totalSiteValue) * 100).toFixed(2))
+      : 0;
+
     // Header Title & Brand
-    doc.setFontSize(15);
+    doc.setFontSize(14);
     doc.setTextColor(15, 118, 110); // Teal brand
-    doc.text('SOLAR SATHLOKHAR - PROJECT MASTER & FINANCIAL PORTFOLIO', 14, 14);
+    doc.text('SOLAR SATHLOKHAR - PROJECT MASTER & FINANCIAL PORTFOLIO', 10, 13);
 
     doc.setFontSize(8.5);
     doc.setTextColor(100, 116, 139);
-    doc.text(`Generated on: ${new Date().toLocaleString()} | Filtered Count: ${this.filteredProjects.length} Projects | Portfolio Value: ₹${(this.metrics?.totalSiteValue || 0).toLocaleString('en-IN')}`, 14, 19);
+    doc.text(
+      `Generated on: ${new Date().toLocaleString()} | Filtered Count: ${this.filteredProjects.length} Projects | Portfolio Value: INR ${totalSiteValue.toLocaleString('en-IN')}`,
+      10,
+      18
+    );
 
-    const headers = [
-      ['Site ID', 'Client Name', 'Location', 'Cap', 'Site Value (₹)', 'Received (₹)', 'Due (₹)', 'Expenses (₹)', 'Margin %', 'WIP', 'Done']
-    ];
+    const headers = [[
+      'Site ID',
+      'Client Name',
+      'Location',
+      'Capacity',
+      'Site Value (INR)',
+      'Billed Value (INR)',
+      'Non Billed Value (INR)',
+      'Received (INR)',
+      'Due (INR)',
+      'Expenses (INR)',
+      'Margin %',
+      'WIP',
+      'Done'
+    ]];
 
-    const body = this.filteredProjects.map(p => [
-      p.siteId || '',
-      p.clientName || '',
-      p.location || '',
-      p.siteCapacity ? `${p.siteCapacity} kW` : '',
-      p.siteValue ? Number(p.siteValue).toLocaleString('en-IN') : '0',
-      p.received ? Number(p.received).toLocaleString('en-IN') : '0',
-      p.due ? Number(p.due).toLocaleString('en-IN') : '0',
-      p.siteExpenses ? Number(p.siteExpenses).toLocaleString('en-IN') : '0',
-      `${p.marginPercentage || 0}%`,
-      `${p.workInProgressPercentage}%`,
-      `${p.completedPercentage}%`
-    ]);
+    const body = this.filteredProjects.map(p => {
+      const billedVal = this.getBilledValueForProject(p);
+      const nonBilledVal = this.getNonBilledValueForProject(p);
+      return [
+        p.siteId || '',
+        p.clientName || '',
+        p.location || '',
+        p.siteCapacity ? this.formatCapacity(p.siteCapacity) : '',
+        p.siteValue ? Number(p.siteValue).toLocaleString('en-IN') : '0',
+        billedVal ? billedVal.toLocaleString('en-IN') : '0',
+        nonBilledVal ? nonBilledVal.toLocaleString('en-IN') : '0',
+        p.received ? Number(p.received).toLocaleString('en-IN') : '0',
+        p.due ? Number(p.due).toLocaleString('en-IN') : '0',
+        p.siteExpenses ? Number(p.siteExpenses).toLocaleString('en-IN') : '0',
+        `${p.marginPercentage || 0}%`,
+        `${p.workInProgressPercentage}%`,
+        `${p.completedPercentage}%`
+      ];
+    });
+
+    const foot = [[
+      '',
+      'GRAND TOTAL',
+      '',
+      `${Number(totalCapacityKw.toFixed(2)).toLocaleString('en-IN')} kW`,
+      Number(totalSiteValue.toFixed(2)).toLocaleString('en-IN'),
+      Number(totalBilledValue.toFixed(2)).toLocaleString('en-IN'),
+      Number(totalNonBilledValue.toFixed(2)).toLocaleString('en-IN'),
+      Number(totalReceived.toFixed(2)).toLocaleString('en-IN'),
+      Number(totalDue.toFixed(2)).toLocaleString('en-IN'),
+      Number(totalExpenses.toFixed(2)).toLocaleString('en-IN'),
+      `${overallMarginPct}%`,
+      '',
+      ''
+    ]];
 
     autoTable(doc, {
       head: headers,
       body: body,
-      startY: 23,
+      foot: foot,
+      showFoot: 'lastPage',
+      startY: 22,
+      margin: { left: 10, right: 10 },
       styles: {
-        fontSize: 7,
-        cellPadding: 1.8,
+        fontSize: 6.8,
+        cellPadding: 1.6,
         overflow: 'linebreak'
       },
       headStyles: {
@@ -2789,21 +2901,37 @@ export class ProjectMasterComponent implements OnInit, OnDestroy, AfterViewInit 
         textColor: 255,
         fontStyle: 'bold'
       },
+      footStyles: {
+        fillColor: [226, 232, 240],
+        textColor: [15, 23, 42],
+        fontStyle: 'bold',
+        fontSize: 7.2
+      },
       alternateRowStyles: {
         fillColor: [248, 250, 252]
       },
       columnStyles: {
-        0: { fontStyle: 'bold', cellWidth: 18 },
-        1: { cellWidth: 40 },
-        2: { cellWidth: 26 },
-        3: { cellWidth: 16 },
-        4: { halign: 'right', cellWidth: 26 },
-        5: { halign: 'right', cellWidth: 26 },
-        6: { halign: 'right', cellWidth: 26 },
-        7: { halign: 'right', cellWidth: 26 },
-        8: { halign: 'right', cellWidth: 26 },
-        9: { halign: 'center', cellWidth: 16 },
-        10: { halign: 'center', cellWidth: 16 }
+        0: { fontStyle: 'bold', cellWidth: 16 },
+        1: { cellWidth: 35 },
+        2: { cellWidth: 24 },
+        3: { halign: 'center', cellWidth: 17 },
+        4: { halign: 'right', cellWidth: 23 },
+        5: { halign: 'right', cellWidth: 23 },
+        6: { halign: 'right', cellWidth: 25 },
+        7: { halign: 'right', cellWidth: 23 },
+        8: { halign: 'right', cellWidth: 22 },
+        9: { halign: 'right', cellWidth: 23 },
+        10: { halign: 'right', cellWidth: 16 },
+        11: { halign: 'center', cellWidth: 14 },
+        12: { halign: 'center', cellWidth: 14 }
+      },
+      didParseCell: (data) => {
+        if (data.column.index === 6 && (data.section === 'body' || data.section === 'foot')) {
+          const text = String(data.cell.raw || '').trim();
+          if (text.startsWith('-')) {
+            data.cell.styles.textColor = [220, 38, 38];
+          }
+        }
       }
     });
 
