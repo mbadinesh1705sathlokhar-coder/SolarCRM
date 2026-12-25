@@ -1089,15 +1089,9 @@ export interface ClientExpenseBreakdown {
           </div>
 
           <div class="d-flex align-items-center ms-auto" style="gap: 3px;">
-            <span class="text-muted small font-mono me-2">
+            <span class="text-muted small font-mono">
               Showing {{ filteredHistory.length }} of {{ savedComparisons.length }} Quotes
             </span>
-            <button type="button" class="btn btn-sm btn-primary fw-bold shadow-xs d-flex align-items-center gap-1" (click)="createNewComparison()">
-              <i class="bi bi-plus-circle-fill"></i> Create New Comparison
-            </button>
-            <button type="button" class="btn btn-sm btn-primary fw-bold shadow-xs d-flex align-items-center gap-1" (click)="createNewComparison()">
-              <i class="bi bi-plus-lg"></i> Create New Quote
-            </button>
           </div>
         </div>
       </div>
@@ -1133,11 +1127,15 @@ export interface ClientExpenseBreakdown {
                 <th class="py-3 text-end" style="width: 160px;">Lowest Quote (L1)</th>
                 <th class="py-3 text-center" style="width: 110px;">Materials</th>
                 <th class="py-3 text-center" style="width: 150px;">Client Receipts</th>
-                <th class="py-3 text-center pe-3" style="width: 170px;">Actions</th>
+                <th class="py-3 text-center pe-3" style="width: 120px;">Actions</th>
               </tr>
             </thead>
             <tbody>
-              <tr *ngFor="let item of filteredHistory" class="border-bottom">
+              <tr *ngFor="let item of filteredHistory"
+                  class="border-bottom"
+                  style="cursor: pointer;"
+                  (click)="loadComparisonIntoMatrix(item)"
+                  title="Click to open / edit this quote in Comparison Matrix">
                 <!-- Quote Reference ID -->
                 <td class="ps-3 font-mono">
                   <span class="badge bg-secondary-subtle text-dark border font-mono fw-bold px-2 py-1">
@@ -1208,14 +1206,8 @@ export interface ClientExpenseBreakdown {
                 </td>
 
                 <!-- Actions -->
-                <td class="text-center pe-3">
+                <td class="text-center pe-3" (click)="$event.stopPropagation()">
                   <div class="d-flex align-items-center justify-content-center gap-1">
-                    <button type="button"
-                            class="btn btn-sm btn-primary fw-bold px-2 py-1 d-flex align-items-center gap-1 shadow-xs"
-                            (click)="loadComparisonIntoMatrix(item)"
-                            title="Open / Edit this quote in Comparison Matrix">
-                      <i class="bi bi-pencil-square"></i> Open
-                    </button>
                     <button type="button"
                             class="btn btn-sm btn-outline-danger px-2 py-1 shadow-xs"
                             (click)="exportHistoryItemToPdf(item)"
