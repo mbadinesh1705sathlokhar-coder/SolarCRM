@@ -281,7 +281,7 @@ export interface ClientExpenseBreakdown {
                                   (ngModelChange)="onVendorDropdownSelected(v, $event)">
                             <option value="" disabled>-- Select Vendor --</option>
                             <option *ngFor="let vl of vendorList" [value]="vl.vendorName">
-                              {{ vl.vendorName }}{{ getVendorPhone(vl) ? ' (' + getVendorPhone(vl) + ')' : '' }}
+                              {{ vl.vendorName }}
                             </option>
                             <option *ngIf="v.name && !isKnownVendor(v.name)" [value]="v.name">
                               {{ v.name }}
@@ -408,39 +408,26 @@ export interface ClientExpenseBreakdown {
                              placeholder="-">
                     </td>
 
-                    <!-- Amount -->
-                    <td class="text-end">
-                      <input type="number"
-                             class="form-control form-control-sm text-end border-0 p-0 bg-transparent fw-bold font-mono"
-                             [class.text-danger]="v.rank === 'L1'"
-                             [(ngModel)]="row.amounts[v.id]"
-                             (ngModelChange)="onAmountManuallyChanged(row, v.id)"
-                             placeholder="-">
+                    <!-- Amount (Auto-calculated via Qty * Rate, read-only) -->
+                    <td class="text-end px-2 fw-bold font-mono"
+                        [class.text-danger]="v.rank === 'L1'">
+                      {{ row.amounts[v.id] !== null && row.amounts[v.id] !== undefined && row.amounts[v.id] !== 0 ? (row.amounts[v.id] | number:'1.0-2') : '-' }}
                     </td>
                   </ng-container>
                 </tr>
 
-                <!-- Add New Material Row Interactive Bar (Directly Above Sub Total) -->
-                <tr class="add-row-bar align-middle" style="background-color: #fef2f2; border-top: 1px dashed #ef4444; cursor: pointer;" (click)="addMaterialRow()">
+                <!-- Add New Material Row Bar (+ Button in S.No. Column) -->
+                <tr class="add-row-bar align-middle" style="background-color: #fef2f2; border-top: 1px dashed #ef4444;">
                   <td class="text-center py-2">
                     <button type="button"
                             class="btn btn-sm btn-danger fw-bold p-0 d-inline-flex align-items-center justify-content-center shadow-xs"
                             style="width: 24px; height: 24px; border-radius: 4px;"
-                            (click)="$event.stopPropagation(); addMaterialRow()"
+                            (click)="addMaterialRow()"
                             title="Add S.No. {{ materials.length + 1 }}">
                       <i class="bi bi-plus-lg"></i>
                     </button>
                   </td>
-                  <td colspan="3" class="py-2 px-3">
-                    <div class="d-flex align-items-center gap-2">
-                      <span class="fw-bold text-danger" style="font-size: 0.88rem;">
-                        <i class="bi bi-plus-circle-fill me-1"></i> + Click to Add New Row (S.No. {{ materials.length + 1 }})
-                      </span>
-                      <span class="badge bg-danger-subtle text-danger border border-danger-subtle" style="font-size: 0.72rem;">
-                        Add Material
-                      </span>
-                    </div>
-                  </td>
+                  <td colspan="3" class="py-2 px-3"></td>
                   <ng-container *ngFor="let v of vendors">
                     <td colspan="2" style="border-left: 2px solid #000;" class="text-center text-muted small py-2 font-mono">
                       -
@@ -474,9 +461,6 @@ export interface ClientExpenseBreakdown {
                           {{ clientPayments.length }} Client{{ clientPayments.length === 1 ? '' : 's' }}
                         </span>
                       </div>
-                      <button type="button" class="btn btn-sm btn-outline-primary fw-bold py-0 px-2 d-flex align-items-center gap-1 shadow-none" (click)="addClientPayment()">
-                        <i class="bi bi-plus-circle-fill"></i> Add Client Payment
-                      </button>
                     </div>
                   </td>
                   <ng-container *ngFor="let v of vendors; let vIdx = index">
@@ -492,7 +476,7 @@ export interface ClientExpenseBreakdown {
                 <!-- If no client payments added yet -->
                 <tr *ngIf="clientPayments.length === 0" class="align-middle text-muted small bg-light">
                   <td colspan="4" class="px-3 py-2 text-muted fst-italic">
-                    <i class="bi bi-info-circle me-1 text-primary"></i> No client payments linked yet. Click <strong>"Add Client Payment"</strong> to select clients and assign payments for this material.
+                    <i class="bi bi-info-circle me-1 text-primary"></i> No client payments linked yet. Click the <strong>"+"</strong> button below to select clients and assign payments for this material.
                   </td>
                   <ng-container *ngFor="let v of vendors">
                     <td colspan="2" style="border-left: 2px solid #000;" class="text-center text-muted">-</td>
@@ -651,6 +635,25 @@ export interface ClientExpenseBreakdown {
                       </div>
                     </td>
                     <td *ngIf="vIdx > 0" colspan="2" style="border-left: 2px solid #000;" class="text-center font-mono text-muted small">
+                      -
+                    </td>
+                  </ng-container>
+                </tr>
+
+                <!-- Add New Client Payment Row Bar (+ Button in S.No. Column) -->
+                <tr class="align-middle" style="background-color: #eff6ff; border-top: 1px dashed #3b82f6;">
+                  <td class="text-center py-2">
+                    <button type="button"
+                            class="btn btn-sm btn-primary fw-bold p-0 d-inline-flex align-items-center justify-content-center shadow-xs"
+                            style="width: 24px; height: 24px; border-radius: 4px;"
+                            (click)="addClientPayment()"
+                            title="Add Client (CP{{ clientPayments.length + 1 }})">
+                      <i class="bi bi-plus-lg"></i>
+                    </button>
+                  </td>
+                  <td colspan="3" class="py-2 px-3"></td>
+                  <ng-container *ngFor="let v of vendors">
+                    <td colspan="2" style="border-left: 2px solid #000;" class="text-center text-muted small py-2 font-mono">
                       -
                     </td>
                   </ng-container>
@@ -1008,19 +1011,10 @@ export interface ClientExpenseBreakdown {
             </table>
           </div>
 
-          <!-- Add Rows & Terms Buttons -->
+          <!-- Add Term Row Button -->
           <div class="d-flex flex-wrap align-items-center gap-2 mt-3 pt-2 border-top">
-            <button type="button" class="btn btn-sm btn-outline-danger shadow-xs fw-semibold" (click)="addMaterialRow()">
-              <i class="bi bi-plus"></i> Add Material Row
-            </button>
             <button type="button" class="btn btn-sm btn-outline-secondary shadow-xs fw-semibold" (click)="addTermRow()">
               <i class="bi bi-plus"></i> Add Term Row
-            </button>
-            <button type="button" class="btn btn-sm btn-outline-primary shadow-xs fw-semibold" (click)="addClientPayment()">
-              <i class="bi bi-wallet2"></i> Add Client Payment
-            </button>
-            <button type="button" class="btn btn-sm btn-outline-danger shadow-xs fw-semibold ms-auto" (click)="removeLastRow()" [disabled]="materials.length <= 1">
-              <i class="bi bi-dash"></i> Remove Last Material Row
             </button>
           </div>
 
